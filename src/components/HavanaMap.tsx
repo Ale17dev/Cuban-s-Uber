@@ -1,7 +1,6 @@
 import React from 'react';
 import { AlmendronRoute, HavanaPlace, Profile, Ride } from '../types/cubanUber';
-import { HAVANA_PLACES, VEHICLE_CATEGORIES } from '../data/havanaData';
-import { Navigation, Compass } from 'lucide-react';
+import { HAVANA_PLACES } from '../data/havanaData';
 
 interface HavanaMapProps {
   origin: HavanaPlace | null;
@@ -13,23 +12,23 @@ interface HavanaMapProps {
   selectTarget: 'origin' | 'destination';
   onSelectPlace: (place: HavanaPlace) => void;
   onToggleSelectTarget: (target: 'origin' | 'destination') => void;
+  fullBleed?: boolean;
 }
 
-// Bounding box covering Greater Havana: Miramar/La Lisa (West) -> Alamar (East), Malecón (North) -> Aeropuerto T3 (South)
 const MIN_LNG = -82.455;
 const MAX_LNG = -82.265;
 const MAX_LAT = 23.178;
 const MIN_LAT = 22.985;
 
-const WIDTH = 900;
-const HEIGHT = 620;
+const WIDTH = 1100;
+const HEIGHT = 720;
 
 function project(lat: number, lng: number): { x: number; y: number } {
   const x = ((lng - MIN_LNG) / (MAX_LNG - MIN_LNG)) * WIDTH;
   const y = ((MAX_LAT - lat) / (MAX_LAT - MIN_LAT)) * HEIGHT;
   return {
-    x: Math.max(24, Math.min(WIDTH - 24, x)),
-    y: Math.max(24, Math.min(HEIGHT - 24, y)),
+    x: Math.max(36, Math.min(WIDTH - 36, x)),
+    y: Math.max(36, Math.min(HEIGHT - 36, y)),
   };
 }
 
@@ -43,12 +42,13 @@ export const HavanaMap: React.FC<HavanaMapProps> = ({
   selectTarget,
   onSelectPlace,
   onToggleSelectTarget,
+  fullBleed = false,
 }) => {
   const effectiveOrigin = activeRide
     ? {
         lat: activeRide.origin_lat,
         lng: activeRide.origin_lng,
-        shortName: activeRide.origin_name,
+        shortName: activeRide.origin_name.split('(')[0].trim(),
       }
     : origin;
 
@@ -56,194 +56,162 @@ export const HavanaMap: React.FC<HavanaMapProps> = ({
     ? {
         lat: activeRide.dest_lat,
         lng: activeRide.dest_lng,
-        shortName: activeRide.dest_name,
+        shortName: activeRide.dest_name.split('(')[0].trim(),
       }
     : destination;
 
   const originPt = effectiveOrigin ? project(effectiveOrigin.lat, effectiveOrigin.lng) : null;
   const destPt = effectiveDest ? project(effectiveDest.lat, effectiveDest.lng) : null;
 
-  // Curved path between origin and destination
   const rideCurvePath =
     originPt && destPt
       ? (() => {
+          const dx = destPt.x - originPt.x;
+          const dy = destPt.y - originPt.y;
+          const dist = Math.hypot(dx, dy);
+          const arch = Math.min(65, dist * 0.22);
           const midX = (originPt.x + destPt.x) / 2;
-          const midY = (originPt.y + destPt.y) / 2 - 36;
+          const midY = (originPt.y + destPt.y) / 2 - arch;
           return `M ${originPt.x} ${originPt.y} Q ${midX} ${midY} ${destPt.x} ${destPt.y}`;
         })()
       : null;
 
   return (
-    <div className="relative w-full h-full min-h-[430px] rounded-2xl overflow-hidden border border-slate-800/90 bg-[#08121E] shadow-2xl select-none">
-      {/* Top Floating Map Controls */}
-      <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1.5 bg-slate-950/90 backdrop-blur-md border border-slate-800 px-3 py-1.5 rounded-full shadow-lg">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-xs font-semibold tracking-wide text-slate-200">
-            LA HABANA EN VIVO · {drivers.filter((d) => d.is_online).length} máquinas conectadas
-          </span>
+    <div
+      className={`relative w-full h-full overflow-hidden bg-[#0A0E14] select-none ${
+        fullBleed ? '' : 'rounded-3xl border border-white/10 shadow-2xl'
+      }`}
+    >
+      {/* Floating Tap-Mode Pill on Map (Top Right) */}
+      {!activeRide && (
+        <div className="absolute top-20 right-4 lg:top-6 lg:right-6 z-20 flex items-center gap-1 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full p-1 shadow-xl">
+          <button
+            type="button"
+            onClick={() => onToggleSelectTarget('origin')}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+              selectTarget === 'origin'
+                ? 'bg-white text-zinc-950 shadow-sm font-semibold'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            Recogida
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleSelectTarget('destination')}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+              selectTarget === 'destination'
+                ? 'bg-white text-zinc-950 shadow-sm font-semibold'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <span className="w-2 h-2 bg-rose-500 rotate-45" />
+            Destino
+          </button>
         </div>
+      )}
 
-        {!activeRide && (
-          <div className="pointer-events-auto flex items-center bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-full p-1 text-xs shadow-lg">
-            <button
-              type="button"
-              onClick={() => onToggleSelectTarget('origin')}
-              className={`px-3 py-1 rounded-full font-medium transition cursor-pointer ${
-                selectTarget === 'origin'
-                  ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              📍 Tocar Recogida
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleSelectTarget('destination')}
-              className={`px-3 py-1 rounded-full font-medium transition cursor-pointer ${
-                selectTarget === 'destination'
-                  ? 'bg-[#E63946] text-white font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              🏁 Tocar Destino
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Interactive Stylized SVG Cartography of Havana */}
+      {/* Sleek Minimal Vector Cartography */}
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="w-full h-full object-cover"
         preserveAspectRatio="xMidYMid slice"
       >
         <defs>
-          <linearGradient id="straitsWater" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#061A2E" />
-            <stop offset="100%" stopColor="#0A2742" />
+          <linearGradient id="oceanDark" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#07111C" />
+            <stop offset="100%" stopColor="#0B1826" />
           </linearGradient>
-          <linearGradient id="landMass" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#111927" />
-            <stop offset="100%" stopColor="#0D1420" />
+          <linearGradient id="landDark" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#13161C" />
+            <stop offset="100%" stopColor="#0E1015" />
           </linearGradient>
-          <pattern id="havanaGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+          <pattern id="subtleBlocks" width="44" height="44" patternUnits="userSpaceOnUse">
             <path
-              d="M 36 0 L 0 0 0 36"
+              d="M 44 0 L 0 0 0 44"
               fill="none"
-              stroke="rgba(148, 163, 184, 0.055)"
+              stroke="rgba(255,255,255,0.03)"
               strokeWidth="1"
             />
           </pattern>
+          <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
         </defs>
 
-        {/* Sea / Straits of Florida */}
-        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#straitsWater)" />
+        {/* Straits of Florida */}
+        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#oceanDark)" />
 
-        {/* Subtle wave lines in the ocean */}
-        <path
-          d="M 40 48 Q 140 38 240 48 T 440 48 T 640 44"
-          fill="none"
-          stroke="rgba(56, 189, 248, 0.12)"
-          strokeWidth="1.5"
-          strokeDasharray="6 8"
-        />
-        <text
-          x="160"
-          y="36"
-          fill="rgba(125, 211, 252, 0.35)"
-          fontSize="11"
-          fontWeight="600"
-          letterSpacing="3"
-        >
-          ESTRECHO DE LA FLORIDA · EL MALECÓN
-        </text>
-
-        {/* Havana Coastline & Harbour (Bahía de La Habana + Río Almendares) */}
+        {/* Havana Landmass & Harbour */}
         <path
           d="
-            M 0 210
-            L 95 192
-            L 185 162
-            L 255 152
-            L 268 188
-            L 280 150
-            L 365 118
-            L 445 112
-            L 462 128
-            L 452 162
-            L 485 186
-            L 525 170
-            L 512 135
-            L 482 108
-            L 565 82
-            L 720 55
-            L 900 42
-            L 900 620
-            L 0 620
+            M 0 245
+            L 115 224
+            L 226 188
+            L 312 176
+            L 328 218
+            L 342 174
+            L 446 138
+            L 544 130
+            L 564 148
+            L 552 188
+            L 592 216
+            L 642 198
+            L 626 156
+            L 588 125
+            L 690 95
+            L 880 64
+            L 1100 48
+            L 1100 720
+            L 0 720
             Z
           "
-          fill="url(#landMass)"
-          stroke="#38BDF8"
-          strokeOpacity="0.28"
-          strokeWidth="2"
+          fill="url(#landDark)"
+          stroke="rgba(56, 189, 248, 0.16)"
+          strokeWidth="1.5"
         />
 
-        {/* Urban Street Grid Overlay */}
+        {/* Urban Grid */}
         <path
           d="
-            M 0 210 L 95 192 L 185 162 L 255 152 L 268 188 L 280 150 L 365 118 L 445 112
-            L 462 128 L 452 162 L 485 186 L 525 170 L 512 135 L 482 108 L 565 82 L 720 55 L 900 42
-            L 900 620 L 0 620 Z
+            M 0 245 L 115 224 L 226 188 L 312 176 L 328 218 L 342 174 L 446 138 L 544 130
+            L 564 148 L 552 188 L 592 216 L 642 198 L 626 156 L 588 125 L 690 95 L 880 64 L 1100 48
+            L 1100 720 L 0 720 Z
           "
-          fill="url(#havanaGrid)"
+          fill="url(#subtleBlocks)"
         />
 
-        {/* Famous Malecón Seawall Highlight */}
-        <path
-          d="M 282 149 Q 365 114 446 112"
-          fill="none"
-          stroke="#FFB703"
-          strokeOpacity="0.55"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-        />
-
-        {/* Major Arteries of Havana (5ta Ave, Calle 23, Línea, Boyeros, Vía Blanca) */}
-        <g stroke="rgba(148, 163, 184, 0.16)" strokeWidth="2.4" fill="none">
+        {/* Major Havana Avenues */}
+        <g stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" fill="none" strokeLinecap="round">
+          {/* Malecón */}
+          <path d="M 344 173 Q 446 132 544 130" stroke="rgba(250, 204, 21, 0.28)" strokeWidth="3" />
           {/* Calle 23 / Ave 51 */}
-          <path d="M 70 305 Q 240 210 350 132 L 450 138" />
-          {/* Avenida Rancho Boyeros (To Airport) */}
-          <path d="M 442 142 L 362 260 L 330 430 L 235 585" />
-          {/* Vía Blanca (Towards Alamar & Ciudad Deportiva) */}
-          <path d="M 355 258 Q 490 215 585 140 L 835 65" />
+          <path d="M 85 355 Q 290 245 428 154 L 550 160" />
+          {/* Ave Rancho Boyeros */}
+          <path d="M 540 165 L 442 302 L 402 500 L 288 680" />
+          {/* Vía Blanca */}
+          <path d="M 434 300 Q 600 250 715 162 L 1020 75" />
           {/* Río Almendares */}
-          <path
-            d="M 268 186 Q 275 265 250 365"
-            stroke="rgba(56, 189, 248, 0.22)"
-            strokeWidth="3"
-          />
+          <path d="M 328 216 Q 336 308 305 424" stroke="rgba(56, 189, 248, 0.16)" strokeWidth="3.5" />
         </g>
 
-        {/* Municipality Watermark Labels */}
-        <g
-          fill="rgba(148, 163, 184, 0.28)"
-          fontSize="10"
-          fontWeight="700"
-          letterSpacing="1.6"
-        >
-          <text x="115" y="218">MIRAMAR · PLAYA</text>
-          <text x="305" y="182">VEDADO</text>
-          <text x="402" y="166">CENTRO HABANA</text>
-          <text x="458" y="208">HABANA VIEJA</text>
-          <text x="510" y="156">BAHÍA</text>
-          <text x="720" y="96">ALAMAR · ESTE</text>
-          <text x="335" y="305">CERRO / PLAZA</text>
-          <text x="80" y="345">MARIANAO · LA LISA</text>
-          <text x="265" y="545">BOYEROS · AEROPUERTO</text>
+        {/* Subtle Neighborhood Labels */}
+        <g fill="rgba(255,255,255,0.2)" fontSize="10" fontWeight="600" letterSpacing="2.2">
+          <text x="150" y="255">MIRAMAR</text>
+          <text x="382" y="210">VEDADO</text>
+          <text x="492" y="192">CENTRO HABANA</text>
+          <text x="562" y="242">HABANA VIEJA</text>
+          <text x="860" y="114">ALAMAR</text>
+          <text x="422" y="356">PLAZA / CERRO</text>
+          <text x="330" y="635">BOYEROS · HAV</text>
         </g>
 
-        {/* Fixed Almendrón Shared Routes ("Rutas de Máquina") */}
+        {/* Fixed Shared Almendrón Routes (Only prominent when selected or browsing routes) */}
         {routes.map((route) => {
           const isSelected = selectedRouteId === route.id;
           if (!route.path_coords || route.path_coords.length < 2) return null;
@@ -255,67 +223,60 @@ export const HavanaMap: React.FC<HavanaMapProps> = ({
             .join(' ');
 
           return (
-            <g key={route.id} opacity={selectedRouteId ? (isSelected ? 1 : 0.2) : 0.42}>
-              <polyline
-                points={pts}
-                fill="none"
-                stroke={route.color}
-                strokeWidth={isSelected ? 5 : 2.5}
-                strokeDasharray={isSelected ? 'none' : '6 5'}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </g>
+            <polyline
+              key={route.id}
+              points={pts}
+              fill="none"
+              stroke={route.color}
+              strokeOpacity={selectedRouteId ? (isSelected ? 0.95 : 0.12) : 0.22}
+              strokeWidth={isSelected ? 4.5 : 2}
+              strokeDasharray={isSelected ? 'none' : '5 6'}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           );
         })}
 
-        {/* Active or Selected Direct Ride Route */}
-        {rideCurvePath && (
-          <g>
+        {/* Active / Preview Trip Arc (Clean Uber-like glowing arc) */}
+        {rideCurvePath && !selectedRouteId && (
+          <g filter="url(#routeGlow)">
             <path
               d={rideCurvePath}
               fill="none"
-              stroke="#E63946"
-              strokeOpacity="0.28"
-              strokeWidth="9"
+              stroke="rgba(255,255,255,0.18)"
+              strokeWidth="7"
               strokeLinecap="round"
             />
             <path
               d={rideCurvePath}
               fill="none"
-              stroke="#FFB703"
-              strokeWidth="3.2"
+              stroke="#FFFFFF"
+              strokeWidth="3"
               strokeDasharray="8 6"
               strokeLinecap="round"
+              className="animate-route-dash"
             />
           </g>
         )}
 
-        {/* Online Boteros / Drivers Markers */}
+        {/* Online Vehicles (Minimal modern map pucks) */}
         {drivers
           .filter((d) => d.is_online && d.role !== 'passenger')
           .map((driver) => {
             const pt = project(driver.lat, driver.lng);
-            const vMeta = VEHICLE_CATEGORIES.find((v) => v.id === driver.vehicle_type);
             return (
               <g key={driver.id} transform={`translate(${pt.x}, ${pt.y})`}>
-                <circle r="13" fill="rgba(15, 23, 42, 0.9)" stroke={driver.avatar_color} strokeWidth="2" />
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize="12"
-                >
-                  {vMeta?.emoji || '🚘'}
-                </text>
+                <circle r="11" fill="#18181B" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+                <circle r="4" fill={driver.avatar_color || '#10B981'} />
               </g>
             );
           })}
 
-        {/* Interactive Havana Landmarks / Piqueras */}
+        {/* Interactive Havana Nodes */}
         {HAVANA_PLACES.map((place) => {
           const pt = project(place.lat, place.lng);
-          const isOrigin = origin?.id === place.id;
-          const isDest = destination?.id === place.id;
+          const isOrigin = origin?.id === place.id && !activeRide;
+          const isDest = destination?.id === place.id && !activeRide;
           const highlighted = isOrigin || isDest;
 
           return (
@@ -323,92 +284,84 @@ export const HavanaMap: React.FC<HavanaMapProps> = ({
               key={place.id}
               transform={`translate(${pt.x}, ${pt.y})`}
               onClick={() => !activeRide && onSelectPlace(place)}
-              className={activeRide ? '' : 'cursor-pointer group'}
+              className={activeRide ? '' : 'cursor-pointer'}
             >
               {highlighted && (
                 <circle
-                  r="16"
-                  fill={isOrigin ? 'rgba(16, 185, 129, 0.25)' : 'rgba(230, 57, 70, 0.3)'}
+                  r="18"
+                  fill={isOrigin ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.22)'}
                 />
               )}
-              <circle
-                r={highlighted ? 7 : 4.8}
-                fill={isOrigin ? '#10B981' : isDest ? '#E63946' : '#E2E8F0'}
-                stroke="#0F172A"
-                strokeWidth="2"
-              />
-              <rect
-                x="9"
-                y="-10"
-                rx="5"
-                width={place.shortName.length * 6.3 + 12}
-                height="19"
-                fill={
-                  isOrigin
-                    ? 'rgba(6, 78, 59, 0.95)'
-                    : isDest
-                    ? 'rgba(127, 29, 29, 0.95)'
-                    : 'rgba(15, 23, 42, 0.82)'
-                }
-                stroke={
-                  isOrigin
-                    ? '#10B981'
-                    : isDest
-                    ? '#E63946'
-                    : 'rgba(148, 163, 184, 0.25)'
-                }
-                strokeWidth="1"
-              />
-              <text
-                x="15"
-                y="3"
-                fill={highlighted ? '#FFFFFF' : '#CBD5E1'}
-                fontSize="10.5"
-                fontWeight={highlighted ? '700' : '500'}
-              >
-                {place.shortName}
-              </text>
+
+              {isDest ? (
+                <rect
+                  x="-5.5"
+                  y="-5.5"
+                  width="11"
+                  height="11"
+                  rx="2"
+                  fill="#F43F5E"
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                />
+              ) : (
+                <circle
+                  r={highlighted ? 6.5 : 4}
+                  fill={isOrigin ? '#10B981' : '#A1A1AA'}
+                  stroke="#09090B"
+                  strokeWidth="2"
+                />
+              )}
+
+              {/* Clean Floating Pill Label for Selected or Popular Places */}
+              {(highlighted || place.popular) && (
+                <g transform="translate(10, -11)">
+                  <rect
+                    rx="6"
+                    width={place.shortName.length * 6.4 + 14}
+                    height="22"
+                    fill={highlighted ? '#FFFFFF' : 'rgba(24, 24, 27, 0.85)'}
+                    stroke={highlighted ? 'none' : 'rgba(255,255,255,0.1)'}
+                    strokeWidth="1"
+                  />
+                  <text
+                    x="7"
+                    y="14.5"
+                    fill={highlighted ? '#09090B' : '#E4E4E7'}
+                    fontSize="10.5"
+                    fontWeight={highlighted ? '700' : '500'}
+                  >
+                    {place.shortName}
+                  </text>
+                </g>
+              )}
             </g>
           );
         })}
 
-        {/* Custom Active Ride Endpoints if from DB */}
+        {/* Active Ride Endpoints */}
         {activeRide && originPt && (
           <g transform={`translate(${originPt.x}, ${originPt.y})`}>
-            <circle r="14" fill="rgba(16, 185, 129, 0.28)" />
-            <circle r="7" fill="#10B981" stroke="#fff" strokeWidth="2" />
+            <circle r="16" fill="rgba(16, 185, 129, 0.25)" />
+            <circle r="6.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
           </g>
         )}
         {activeRide && destPt && (
           <g transform={`translate(${destPt.x}, ${destPt.y})`}>
-            <circle r="14" fill="rgba(230, 57, 70, 0.32)" />
-            <circle r="7" fill="#E63946" stroke="#fff" strokeWidth="2" />
+            <circle r="16" fill="rgba(244, 63, 94, 0.25)" />
+            <rect
+              x="-6"
+              y="-6"
+              width="12"
+              height="12"
+              rx="2.5"
+              fill="#F43F5E"
+              stroke="#FFFFFF"
+              strokeWidth="2.5"
+            />
           </g>
         )}
       </svg>
-
-      {/* Bottom Legend Bar */}
-      <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 bg-slate-950/88 backdrop-blur-md border border-slate-800/90 rounded-xl px-3.5 py-2 text-xs text-slate-300">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            Recogida: <strong className="text-white">{effectiveOrigin?.shortName || 'Elige punto'}</strong>
-          </span>
-          <span className="text-slate-600">→</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#E63946]" />
-            Destino: <strong className="text-white">{effectiveDest?.shortName || 'Elige destino'}</strong>
-          </span>
-        </div>
-        <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <Compass className="w-3.5 h-3.5 text-amber-400" /> Malecón & Bahía
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Navigation className="w-3.5 h-3.5 text-[#E63946]" /> Toca cualquier esquina en el mapa
-          </span>
-        </div>
-      </div>
     </div>
   );
 };
