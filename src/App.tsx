@@ -21,22 +21,19 @@ import {
   HAVANA_PLACES,
   PAYMENT_METHODS,
   suggestCubanFareCup,
-  VEHICLE_CATEGORIES,
 } from './data/havanaData';
 import { HavanaMap } from './components/HavanaMap';
 import { PassengerBookingForm } from './components/PassengerBookingForm';
 import { ActiveRideTracker } from './components/ActiveRideTracker';
 import { AlmendronRoutesView } from './components/AlmendronRoutesView';
 import { DriverBoteroBoard } from './components/DriverBoteroBoard';
+import { VehicleIllustration } from './components/VehicleIllustration';
 import {
-  CarFront,
-  Database,
-  History,
-  Navigation2,
-  Radio,
+  Clock,
+  Compass,
+  Navigation,
   RefreshCw,
   Route as RouteIcon,
-  UserCheck,
 } from 'lucide-react';
 
 type MainTab = 'passenger_direct' | 'almendron_routes' | 'driver_board' | 'history';
@@ -58,8 +55,8 @@ export function App() {
   );
 
   // Passenger Booking Form State
-  const [origin, setOrigin] = useState<HavanaPlace>(HAVANA_PLACES[0]); // 23 y L (Coppelia)
-  const [destination, setDestination] = useState<HavanaPlace>(HAVANA_PLACES[1]); // Capitolio
+  const [origin, setOrigin] = useState<HavanaPlace>(HAVANA_PLACES[0]);
+  const [destination, setDestination] = useState<HavanaPlace>(HAVANA_PLACES[1]);
   const [mapSelectTarget, setMapSelectTarget] = useState<'origin' | 'destination'>('destination');
   const [rideMode, setRideMode] = useState<RideMode>('directo');
   const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>('almendron');
@@ -73,20 +70,16 @@ export function App() {
   const [passengerPhone, setPassengerPhone] = useState<string>('+53 5 904 6612');
   const [notes, setNotes] = useState<string>('Estoy en la esquina haciendo botella 👋');
 
-  // Route selection on map
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
-
-  // Status UI
   const [busy, setBusy] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const [realtimeConnected, setRealtimeConnected] = useState<boolean>(true);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 4200);
+    setTimeout(() => setToast(null), 3500);
   }, []);
 
-  // Distance & Suggested Fare
   const distanceKm = useMemo(
     () => calculateHavanaDistanceKm(origin.lat, origin.lng, destination.lat, destination.lng),
     [origin, destination]
@@ -97,12 +90,10 @@ export function App() {
     [distanceKm, vehicleCategory, needsAc, hasLuggage]
   );
 
-  // Sync offered price automatically whenever route, vehicle, or extras change
   useEffect(() => {
     setOfferedPrice(convertFromCup(suggestedCup, currency));
   }, [suggestedCup, currency]);
 
-  // Fetch initial data from Supabase
   const loadEverything = useCallback(async () => {
     const [profilesRes, routesRes, depRes, ridesRes] = await Promise.all([
       supabase.from('profiles').select('*').order('rating', { ascending: false }),
@@ -124,7 +115,6 @@ export function App() {
     if (ridesRes.data) setAllRides(ridesRes.data as Ride[]);
   }, []);
 
-  // Load offers for activeRideId
   const loadOffersForRide = useCallback(async (rideId: string) => {
     const { data } = await supabase
       .from('ride_offers')
@@ -148,41 +138,24 @@ export function App() {
     }
   }, [activeRideId, loadOffersForRide]);
 
-  // Realtime Subscription to Supabase tables
   useEffect(() => {
     const channel = supabase
       .channel('labotera-havana-live')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'rides' },
-        () => {
-          loadEverything();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rides' }, () => {
+        loadEverything();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ride_offers' }, (payload) => {
+        const rec = (payload.new || payload.old) as { ride_id?: string } | undefined;
+        if (activeRideId && rec?.ride_id === activeRideId) {
+          loadOffersForRide(activeRideId);
         }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'ride_offers' },
-        (payload) => {
-          const rec = (payload.new || payload.old) as { ride_id?: string } | undefined;
-          if (activeRideId && rec?.ride_id === activeRideId) {
-            loadOffersForRide(activeRideId);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'piquera_departures' },
-        () => {
-          loadEverything();
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'profiles' },
-        () => {
-          loadEverything();
-        }
-      )
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'piquera_departures' }, () => {
+        loadEverything();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        loadEverything();
+      })
       .subscribe((status) => {
         setRealtimeConnected(status === 'SUBSCRIBED');
       });
@@ -212,15 +185,14 @@ export function App() {
     [allRides]
   );
 
-  // Map click handler
   const handleSelectPlaceFromMap = (place: HavanaPlace) => {
     if (mapSelectTarget === 'origin') {
       setOrigin(place);
       setMapSelectTarget('destination');
-      showToast(`📍 Recogida fijada en ${place.shortName}`);
+      showToast(`Recogida: ${place.shortName}`);
     } else {
       setDestination(place);
-      showToast(`🏁 Destino fijado en ${place.shortName}`);
+      showToast(`Destino: ${place.shortName}`);
     }
   };
 
@@ -245,7 +217,6 @@ export function App() {
     }
   };
 
-  // Create Ride Request in Supabase
   const handleSubmitRide = async (e: React.FormEvent) => {
     e.preventDefault();
     if (origin.id === destination.id) return;
@@ -254,7 +225,7 @@ export function App() {
       const { data, error } = await supabase
         .from('rides')
         .insert({
-          passenger_name: passengerName.trim() || 'Pasajero Habanero',
+          passenger_name: passengerName.trim() || 'Pasajero',
           passenger_phone: passengerPhone.trim() || '+53 5 000 0000',
           ride_mode: rideMode,
           vehicle_category: vehicleCategory,
@@ -284,17 +255,16 @@ export function App() {
       if (data) {
         setAllRides((prev) => [data as Ride, ...prev]);
         setActiveRideId(data.id);
-        showToast('🙋‍♂️ ¡Solicitud enviada a los boteros de La Habana!');
+        showToast('Solicitud enviada a conductores cercanos');
       }
     } catch (err) {
       console.error(err);
-      showToast('Error al conectar con Supabase. Intenta nuevamente.');
+      showToast('No se pudo conectar. Intenta de nuevo.');
     } finally {
       setBusy(false);
     }
   };
 
-  // Simulate nearby Cuban botero responding with an offer in Supabase
   const handleSimulateBoteroOffer = async () => {
     if (!activeRide) return;
     setBusy(true);
@@ -306,21 +276,18 @@ export function App() {
 
       if (!matching) return;
 
-      // Realistic Cuban negotiation: sometimes accepts exact price, sometimes asks +100/+150 CUP or +$2 USD
       const acceptsExact = Math.random() > 0.45;
       const bump =
-        activeRide.currency === 'CUP'
-          ? (Math.floor(Math.random() * 3) + 1) * 100
-          : 2;
+        activeRide.currency === 'CUP' ? (Math.floor(Math.random() * 3) + 1) * 100 : 2;
       const offerAmount = acceptsExact
         ? Number(activeRide.offered_price)
         : Number(activeRide.offered_price) + bump;
 
       const messages = [
-        'Asere estoy a 3 cuadras, sal pa’ la esquina que voy volando.',
-        'Acepto Transfermóvil sin lío, máquina limpia y puntual.',
-        'Hay un poco de desvío en Línea pero llego rápido.',
-        'Te llevo directo sin escalas, maletero grande disponible.',
+        'Estoy a 3 cuadras, llego enseguida.',
+        'Acepto Transfermóvil sin problema.',
+        'Vehículo cómodo y listo para salir.',
+        'Voy directo por la vía más rápida.',
       ];
 
       const { error } = await supabase.from('ride_offers').insert({
@@ -348,13 +315,12 @@ export function App() {
         .eq('id', activeRide.id);
 
       await Promise.all([loadOffersForRide(activeRide.id), loadEverything()]);
-      showToast(`🚕 ¡${matching.full_name} envió una oferta!`);
+      showToast(`Nueva oferta de ${matching.full_name}`);
     } finally {
       setBusy(false);
     }
   };
 
-  // Passenger accepts a Botero offer
   const handleAcceptOffer = async (offer: RideOffer) => {
     if (!activeRide) return;
     setBusy(true);
@@ -374,13 +340,12 @@ export function App() {
         .eq('id', activeRide.id);
 
       await Promise.all([loadEverything(), loadOffersForRide(activeRide.id)]);
-      showToast(`🤝 ¡Trato cerrado con ${offer.driver_name} por ${formatCubanPrice(offer.amount, offer.currency)}!`);
+      showToast(`Viaje confirmado con ${offer.driver_name}`);
     } finally {
       setBusy(false);
     }
   };
 
-  // Advance Ride Lifecycle Status
   const handleAdvanceRideStatus = async (nextStatus: Ride['status']) => {
     if (!activeRide) return;
     setBusy(true);
@@ -391,14 +356,13 @@ export function App() {
         .eq('id', activeRide.id);
       await loadEverything();
       if (nextStatus === 'completed') {
-        showToast('🎉 ¡Carrera completada! Gracias por viajar en La Botera.');
+        showToast('Viaje completado con éxito');
       }
     } finally {
       setBusy(false);
     }
   };
 
-  // Cancel or Clear Active Ride
   const handleCancelOrResetRide = async () => {
     if (!activeRide) {
       setActiveRideId(null);
@@ -416,13 +380,12 @@ export function App() {
         .eq('id', activeRide.id);
       setActiveRideId(null);
       await loadEverything();
-      showToast('Carrera cancelada.');
+      showToast('Solicitud cancelada');
     } finally {
       setBusy(false);
     }
   };
 
-  // Reserve seats in Fixed Almendrón Piquera
   const handleReservePiqueraSeat = async (dep: PiqueraDeparture, seatsBooked: number) => {
     setBusy(true);
     try {
@@ -433,10 +396,9 @@ export function App() {
         .update({ seats_taken: newTaken, status: nextStatus })
         .eq('id', dep.id);
 
-      // Also record a shared ride entry in rides history
       const routeObj = routes.find((r) => r.id === dep.route_id);
       await supabase.from('rides').insert({
-        passenger_name: passengerName || 'Pasajero de Ruta',
+        passenger_name: passengerName || 'Pasajero',
         passenger_phone: passengerPhone || '+53 5 000 0000',
         driver_id: dep.driver_id,
         driver_name: dep.driver_name,
@@ -447,10 +409,10 @@ export function App() {
         route_id: dep.route_id,
         seats_requested: seatsBooked,
         origin_name: dep.piquera_location,
-        origin_municipality: 'Piquera Oficial',
+        origin_municipality: 'Piquera',
         origin_lat: 23.1352,
         origin_lng: -82.3596,
-        dest_name: routeObj?.destination_name || 'Ruta de Almendrón',
+        dest_name: routeObj?.destination_name || 'Ruta compartida',
         dest_municipality: routeObj?.code || 'La Habana',
         dest_lat: 23.1228,
         dest_lng: -82.4235,
@@ -460,27 +422,21 @@ export function App() {
         final_price: dep.fare_cup * seatsBooked,
         currency: 'CUP',
         payment_method: 'efectivo_cup',
-        notes: `Reserva de ${seatsBooked} cupo(s) en piquera`,
+        notes: `${seatsBooked} asiento(s) reservado(s)`,
         status: 'accepted',
       });
 
       await loadEverything();
-      showToast(
-        `🎟 ¡Separaste ${seatsBooked} ${seatsBooked === 1 ? 'cupo' : 'cupos'} con ${dep.driver_name}!`
-      );
+      showToast(`Asiento reservado con ${dep.driver_name}`);
     } finally {
       setBusy(false);
     }
   };
 
-  // Driver Board Actions
   const handleToggleDriverOnline = async (driver: Profile) => {
     setBusy(true);
     try {
-      await supabase
-        .from('profiles')
-        .update({ is_online: !driver.is_online })
-        .eq('id', driver.id);
+      await supabase.from('profiles').update({ is_online: !driver.is_online }).eq('id', driver.id);
       await loadEverything();
     } finally {
       setBusy(false);
@@ -504,7 +460,7 @@ export function App() {
         .eq('id', ride.id);
 
       await loadEverything();
-      showToast(`✅ Aceptaste la carrera de ${ride.passenger_name}!`);
+      showToast(`Viaje de ${ride.passenger_name} aceptado`);
       if (activeRideId === ride.id) {
         setActiveTab('passenger_direct');
       }
@@ -548,9 +504,7 @@ export function App() {
       if (activeRideId === ride.id) {
         await loadOffersForRide(ride.id);
       }
-      showToast(
-        `💸 Contraoferta de ${formatCubanPrice(amount, ride.currency)} enviada a ${ride.passenger_name}`
-      );
+      showToast(`Oferta enviada a ${ride.passenger_name}`);
     } finally {
       setBusy(false);
     }
@@ -563,136 +517,138 @@ export function App() {
     try {
       await supabase.from('piquera_departures').insert(payload);
       await loadEverything();
-      showToast('📣 ¡Piquera publicada en vivo!');
+      showToast('Salida publicada en piquera');
     } finally {
       setBusy(false);
     }
   };
 
+  const onlineDriversCount = driverProfiles.filter((d) => d.is_online).length;
+
   return (
-    <div className="min-h-screen bg-[#070D17] text-slate-100 flex flex-col">
-      {/* Top Cuban Flag Accent Stripe */}
-      <div className="h-1.5 w-full bg-gradient-to-r from-[#002A8F] via-white to-[#CF142B]" />
+    <div className="relative min-h-screen lg:h-screen w-full bg-[#09090B] text-zinc-100 overflow-x-hidden lg:overflow-hidden flex flex-col lg:block">
+      {/* FULL-SCREEN INTERACTIVE MAP CANVAS (Desktop Full-Bleed, Mobile Top Hero) */}
+      <div className="relative h-[330px] sm:h-[390px] lg:fixed lg:inset-0 lg:h-full w-full z-0">
+        <HavanaMap
+          origin={origin}
+          destination={destination}
+          drivers={drivers}
+          routes={routes}
+          selectedRouteId={selectedRouteId}
+          activeRide={activeTab === 'passenger_direct' ? activeRide : null}
+          selectTarget={mapSelectTarget}
+          onSelectPlace={handleSelectPlaceFromMap}
+          onToggleSelectTarget={setMapSelectTarget}
+          fullBleed
+        />
+        {/* Subtle gradient vignette on mobile bottom edge for smooth sheet transition */}
+        <div className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#09090B] to-transparent" />
+      </div>
 
-      {/* Header Navbar */}
-      <header className="sticky top-0 z-30 bg-[#0B1322]/92 backdrop-blur-xl border-b border-slate-800/90">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand Logo */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#E63946] to-amber-500 flex items-center justify-center shadow-lg shadow-[#E63946]/25 text-xl">
-              🚘
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-black tracking-tight text-white">
-                  LA BOTERA
-                </h1>
-                <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-[#E63946]/20 text-[#ff6b76] border border-[#E63946]/40">
-                  Cuba
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Almendrones, Motorinas, Bicitaxis y Carreras en Vivo
-              </p>
-            </div>
+      {/* FLOATING TOP BAR (Glassmorphic Brand + Segmented Navigation) */}
+      <header className="fixed lg:absolute top-3 inset-x-3 lg:top-5 lg:inset-x-6 z-30 pointer-events-none flex items-center justify-between gap-3">
+        {/* Brand Pill */}
+        <div className="pointer-events-auto flex items-center gap-2.5 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full pl-2 pr-4 py-1.5 shadow-2xl">
+          <div className="w-7 h-7 rounded-full bg-white text-zinc-950 flex items-center justify-center font-black text-xs tracking-tighter">
+            LB
           </div>
-
-          {/* Primary Navigation Role & Mode Tabs */}
-          <nav className="flex items-center gap-1 bg-slate-950/90 p-1 rounded-2xl border border-slate-800 overflow-x-auto max-w-full">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('passenger_direct');
-                setSelectedRouteId(null);
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
-                activeTab === 'passenger_direct'
-                  ? 'bg-[#E63946] text-white shadow-md'
-                  : 'text-slate-400 hover:text-white'
+          <span className="font-bold text-sm tracking-tight text-white">La Botera</span>
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-zinc-400 pl-2 border-l border-white/10">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                realtimeConnected ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
-            >
-              <Navigation2 className="w-3.5 h-3.5" />
-              Pedir Máquina
-              {activeRide && activeRide.status !== 'completed' && activeRide.status !== 'cancelled' && (
-                <span className="h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+            />
+            {onlineDriversCount} activos
+          </span>
+        </div>
+
+        {/* Desktop Floating Navigation Dock */}
+        <nav className="hidden md:flex pointer-events-auto items-center gap-1 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full p-1 shadow-2xl">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('passenger_direct');
+              setSelectedRouteId(null);
+            }}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'passenger_direct'
+                ? 'bg-white text-zinc-950 shadow-sm'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Navigation className="w-3.5 h-3.5" />
+            Viajar
+            {activeRide &&
+              activeRide.status !== 'completed' &&
+              activeRide.status !== 'cancelled' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
               )}
-            </button>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('almendron_routes')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
-                activeTab === 'almendron_routes'
-                  ? 'bg-amber-400 text-slate-950 shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <RouteIcon className="w-3.5 h-3.5" />
-              Rutas & Piqueras
-            </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('almendron_routes')}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'almendron_routes'
+                ? 'bg-white text-zinc-950 shadow-sm'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <RouteIcon className="w-3.5 h-3.5" />
+            Rutas
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('driver_board')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
-                activeTab === 'driver_board'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              Modo Botero
-              {openRidesForBoteros.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-950/30 font-extrabold">
-                  {openRidesForBoteros.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
-                activeTab === 'history'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              Actividad
-            </button>
-          </nav>
-
-          {/* Right Status & Exchange Ticker */}
-          <div className="hidden xl:flex items-center gap-3 text-xs">
-            <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300">
-              💵 Calle: <strong className="text-amber-400">1 USD = {EXCHANGE_RATES.USD} CUP</strong>
-            </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300">
-              <Database className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Supabase</span>
-              <Radio
-                className={`w-3.5 h-3.5 ${
-                  realtimeConnected ? 'text-emerald-400 animate-pulse' : 'text-amber-400'
+          <button
+            type="button"
+            onClick={() => setActiveTab('driver_board')}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'driver_board'
+                ? 'bg-white text-zinc-950 shadow-sm'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            Conductor
+            {openRidesForBoteros.length > 0 && (
+              <span
+                className={`px-1.5 rounded-full text-[10px] font-bold ${
+                  activeTab === 'driver_board'
+                    ? 'bg-zinc-950 text-white'
+                    : 'bg-zinc-800 text-zinc-200'
                 }`}
-              />
-            </div>
-          </div>
+              >
+                {openRidesForBoteros.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('history')}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'history'
+                ? 'bg-white text-zinc-950 shadow-sm'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            Actividad
+          </button>
+        </nav>
+
+        {/* Subtle Rate Pill on Desktop Right */}
+        <div className="hidden xl:flex pointer-events-auto items-center gap-2 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full px-3.5 py-1.5 text-xs text-zinc-400 shadow-2xl">
+          <span>1 USD ≈ {EXCHANGE_RATES.USD} CUP</span>
         </div>
       </header>
 
-      {/* Floating Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900/95 backdrop-blur-md border border-amber-400/60 text-white px-4 py-3 rounded-2xl shadow-2xl text-xs font-semibold flex items-center gap-2.5">
-          <CarFront className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>{toast}</span>
-        </div>
-      )}
+      {/* FLOATING LEFT PANEL (Desktop Glass Card / Mobile Bottom Sheet) */}
+      <main className="relative z-20 -mt-6 lg:mt-0 lg:absolute lg:top-20 lg:left-6 lg:bottom-6 lg:w-[420px] xl:w-[440px] flex flex-col">
+        <div className="flex-1 bg-[#09090B] lg:bg-zinc-950/92 lg:backdrop-blur-2xl rounded-t-3xl lg:rounded-3xl border-t lg:border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.75)] p-5 pb-24 md:pb-6 overflow-y-auto">
+          {/* Mobile Sheet Handle */}
+          <div className="lg:hidden w-10 h-1 rounded-full bg-zinc-800 mx-auto mb-4" />
 
-      {/* Main Split Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Control Column */}
-        <section className="lg:col-span-5 xl:col-span-5 space-y-4 order-2 lg:order-1">
           {activeTab === 'passenger_direct' && (
             <>
               {activeRide ? (
@@ -775,133 +731,120 @@ export function App() {
           )}
 
           {activeTab === 'history' && (
-            <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4 space-y-3">
+            <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-extrabold text-white">
-                    Bitácora de Carreras en La Habana
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Sincronizada en vivo con tu base de datos PostgreSQL en Supabase
-                  </p>
+                  <h2 className="text-lg font-bold text-white tracking-tight">Actividad</h2>
+                  <p className="text-xs text-zinc-400">Viajes recientes en tiempo real</p>
                 </div>
                 <button
                   type="button"
                   onClick={loadEverything}
-                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                  title="Refrescar"
+                  className="w-9 h-9 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/10 flex items-center justify-center text-zinc-300 cursor-pointer"
+                  title="Actualizar"
                 >
                   <RefreshCw className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
-                {allRides.map((r) => {
-                  const vm =
-                    VEHICLE_CATEGORIES.find((v) => v.id === r.vehicle_category) ||
-                    VEHICLE_CATEGORIES[2];
-                  return (
-                    <div
-                      key={r.id}
-                      onClick={() => {
-                        setActiveRideId(r.id);
-                        setActiveTab('passenger_direct');
-                      }}
-                      className="rounded-xl bg-slate-950/85 border border-slate-800 hover:border-amber-400/50 p-3 space-y-1.5 cursor-pointer transition"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white">
-                          {vm.emoji} {r.passenger_name}
-                        </span>
-                        <span className="font-extrabold text-amber-400">
-                          {formatCubanPrice(r.final_price ?? r.offered_price, r.currency)}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-300 truncate">
-                        📍 {r.origin_name} → 🏁 {r.dest_name}
-                      </div>
-                      <div className="flex items-center justify-between text-[10px] text-slate-400">
-                        <span className="uppercase font-semibold px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
-                          {r.status}
-                        </span>
-                        <span>
-                          {r.driver_name ? `Chofer: ${r.driver_name}` : 'Buscando botero'}
-                        </span>
+              <div className="space-y-2">
+                {allRides.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveRideId(r.id);
+                      setActiveTab('passenger_direct');
+                    }}
+                    className="w-full text-left rounded-2xl bg-zinc-900/75 hover:bg-zinc-900 border border-white/8 hover:border-white/20 p-3.5 flex items-center justify-between gap-3 transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <VehicleIllustration category={r.vehicle_category} className="w-11 h-7 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white truncate">
+                          {r.dest_name.split('(')[0].trim()}
+                        </div>
+                        <div className="text-xs text-zinc-400 truncate">
+                          Desde {r.origin_name.split('(')[0].trim()} · {r.passenger_name}
+                        </div>
                       </div>
                     </div>
-                  );
-                })}
+
+                    <div className="text-right shrink-0">
+                      <div className="text-sm font-bold text-white">
+                        {formatCubanPrice(r.final_price ?? r.offered_price, r.currency)}
+                      </div>
+                      <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                        {r.status}
+                      </span>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
-        </section>
-
-        {/* Right Interactive Havana Map & Fleet Status Column */}
-        <section className="lg:col-span-7 xl:col-span-7 flex flex-col gap-4 order-1 lg:order-2">
-          <div className="h-[440px] sm:h-[520px] lg:h-[620px]">
-            <HavanaMap
-              origin={origin}
-              destination={destination}
-              drivers={drivers}
-              routes={routes}
-              selectedRouteId={selectedRouteId}
-              activeRide={activeTab === 'passenger_direct' ? activeRide : null}
-              selectTarget={mapSelectTarget}
-              onSelectPlace={handleSelectPlaceFromMap}
-              onToggleSelectTarget={setMapSelectTarget}
-            />
-          </div>
-
-          {/* Bottom Strip: Active Boteros Around Havana */}
-          <div className="rounded-2xl bg-slate-900/85 border border-slate-800/90 p-3.5">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                Boteros Conectados por Municipio ({driverProfiles.filter((d) => d.is_online).length})
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Transfermóvil · Efectivo CUP · USD/MLC
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-              {driverProfiles.slice(0, 6).map((drv) => {
-                const v = VEHICLE_CATEGORIES.find((vc) => vc.id === drv.vehicle_type);
-                return (
-                  <div
-                    key={drv.id}
-                    className="rounded-xl bg-slate-950/85 border border-slate-800/90 px-3 py-2.5 flex items-center gap-2.5"
-                  >
-                    <div
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 border border-white/10"
-                      style={{ backgroundColor: `${drv.avatar_color}25` }}
-                    >
-                      {v?.emoji || '🚘'}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-white truncate">
-                          {drv.nickname || drv.full_name}
-                        </span>
-                        <span
-                          className={`h-2 w-2 rounded-full shrink-0 ${
-                            drv.is_online ? 'bg-emerald-400' : 'bg-slate-600'
-                          }`}
-                        />
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {drv.vehicle_model}
-                      </div>
-                      <div className="text-[10px] text-amber-300/90 truncate">
-                        📍 {drv.municipality}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+        </div>
       </main>
+
+      {/* MOBILE BOTTOM APP NAVIGATION BAR (Native iOS/Android Feel) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-zinc-950/95 backdrop-blur-xl border-t border-white/10 px-2 py-2 grid grid-cols-4 gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('passenger_direct');
+            setSelectedRouteId(null);
+          }}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+            activeTab === 'passenger_direct' ? 'text-white' : 'text-zinc-500'
+          }`}
+        >
+          <Navigation className="w-4 h-4 mb-0.5" />
+          Viajar
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('almendron_routes')}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+            activeTab === 'almendron_routes' ? 'text-white' : 'text-zinc-500'
+          }`}
+        >
+          <RouteIcon className="w-4 h-4 mb-0.5" />
+          Rutas
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('driver_board')}
+          className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+            activeTab === 'driver_board' ? 'text-white' : 'text-zinc-500'
+          }`}
+        >
+          <Compass className="w-4 h-4 mb-0.5" />
+          Conductor
+          {openRidesForBoteros.length > 0 && (
+            <span className="absolute top-1 right-5 w-2 h-2 rounded-full bg-emerald-400" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('history')}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+            activeTab === 'history' ? 'text-white' : 'text-zinc-500'
+          }`}
+        >
+          <Clock className="w-4 h-4 mb-0.5" />
+          Actividad
+        </button>
+      </nav>
+
+      {/* MINIMAL FLOATING TOAST */}
+      {toast && (
+        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 bg-white text-zinc-950 px-4 py-2.5 rounded-full shadow-2xl text-xs font-semibold tracking-tight">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
