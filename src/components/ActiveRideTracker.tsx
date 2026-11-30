@@ -2,23 +2,34 @@ import React, { useState } from 'react';
 import {
   Check,
   Clock,
+  Navigation,
   Phone,
   QrCode,
+  Radio,
   ShieldCheck,
   Sparkles,
   Star,
   X,
 } from 'lucide-react';
-import { Ride, RideOffer } from '../types/cubanUber';
+import { Ride, RideMessage, RideOffer, UserRoleMode } from '../types/cubanUber';
 import { formatCubanPrice, PAYMENT_METHODS, VEHICLE_CATEGORIES } from '../data/havanaData';
 import { VehicleIllustration } from './VehicleIllustration';
+import { LiveRideChat } from './LiveRideChat';
 
 interface ActiveRideTrackerProps {
   ride: Ride;
   offers: RideOffer[];
+  messages: RideMessage[];
+  roleView: UserRoleMode;
+  onSwitchRoleView: (role: UserRoleMode) => void;
   onAcceptOffer: (offer: RideOffer) => Promise<void>;
   onSimulateBoteroOffer: () => Promise<void>;
   onAdvanceRideStatus: (nextStatus: Ride['status']) => Promise<void>;
+  onToggleLiveVehicleTelemetry: () => void;
+  isSimulatingDriverGps: boolean;
+  onSendMessage: (body: string) => Promise<void>;
+  onSharePinInChat: () => Promise<void>;
+  onRateCompletedRide: (stars: number) => Promise<void>;
   onCancelRide: () => Promise<void>;
   busy: boolean;
 }
@@ -26,9 +37,17 @@ interface ActiveRideTrackerProps {
 export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
   ride,
   offers,
+  messages,
+  roleView,
+  onSwitchRoleView,
   onAcceptOffer,
   onSimulateBoteroOffer,
   onAdvanceRideStatus,
+  onToggleLiveVehicleTelemetry,
+  isSimulatingDriverGps,
+  onSendMessage,
+  onSharePinInChat,
+  onRateCompletedRide,
   onCancelRide,
   busy,
 }) => {
@@ -54,31 +73,31 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
   const statusCopy: Record<Ride['status'], { title: string; desc: string }> = {
     searching: {
       title: 'Buscando conductores cercanos…',
-      desc: 'Tu oferta está visible en el mapa. Los choferes pueden aceptar o proponer tarifa.',
+      desc: `Solicitud activa en ${ride.province || ride.origin_municipality}.`,
     },
     negotiating: {
-      title: `${pendingOffers.length} ${pendingOffers.length === 1 ? 'oferta disponible' : 'ofertas disponibles'}`,
-      desc: 'Elige el conductor que prefieras para iniciar el viaje.',
+      title: `${pendingOffers.length} ${pendingOffers.length === 1 ? 'propuesta recibida' : 'propuestas recibidas'}`,
+      desc: 'Compara precio, vehículo y tiempo de llegada.',
     },
     accepted: {
       title: 'Conductor en camino',
-      desc: `${ride.driver_name || 'Tu chofer'} va hacia el punto de recogida.`,
+      desc: `${ride.driver_name || 'Tu conductor'} va rumbo a recogerte con GPS activo.`,
     },
     arriving: {
-      title: 'Tu conductor ya llegó',
-      desc: 'Verifica la chapa del vehículo antes de abordar.',
+      title: 'El conductor llegó al punto',
+      desc: 'Verifica la chapa y coordina por el chat en vivo.',
     },
     in_progress: {
-      title: 'En camino a tu destino',
-      desc: `Próxima parada: ${ride.dest_name.split('(')[0].trim()}`,
+      title: 'Viaje en curso con GPS compartido',
+      desc: `Rumbo a ${ride.dest_name.split('(')[0].trim()}`,
     },
     completed: {
-      title: 'Viaje finalizado',
-      desc: 'Gracias por moverte con La Botera.',
+      title: '¡Llegaste a tu destino!',
+      desc: 'Califica la experiencia del viaje.',
     },
     cancelled: {
-      title: 'Viaje cancelado',
-      desc: 'Puedes solicitar otro vehículo cuando quieras.',
+      title: 'Solicitud cancelada',
+      desc: 'Puedes pedir otro viaje en cualquier provincia.',
     },
   };
 
@@ -86,8 +105,34 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
   const copy = statusCopy[ride.status];
 
   return (
-    <div className="space-y-5">
-      {/* Clean Progress Bar + Header */}
+    <div className="space-y-4">
+      {/* Dual-User Participation Switcher (Test as Passenger OR Driver in Real Time!) */}
+      <div className="flex items-center justify-between bg-zinc-900/90 border border-white/10 rounded-full p-1">
+        <button
+          type="button"
+          onClick={() => onSwitchRoleView('passenger')}
+          className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+            roleView === 'passenger'
+              ? 'bg-white text-zinc-950 shadow'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          🙋‍♂️ Vista Pasajero
+        </button>
+        <button
+          type="button"
+          onClick={() => onSwitchRoleView('driver')}
+          className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+            roleView === 'driver'
+              ? 'bg-emerald-400 text-zinc-950 shadow font-bold'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          🚘 Vista Conductor (Uber)
+        </button>
+      </div>
+
+      {/* Header + Progress */}
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -102,7 +147,6 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
           </div>
         </div>
 
-        {/* Minimal 4-Segment Progress Bar */}
         {ride.status !== 'cancelled' && (
           <div className="grid grid-cols-4 gap-1.5">
             {[1, 2, 3, 4].map((idx) => (
@@ -121,11 +165,40 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
         )}
       </div>
 
-      {/* Live Offers List (Clean Apple/Uber Style Cards) */}
+      {/* Real-time GPS Telemetry Status Banner */}
+      {(ride.status === 'accepted' ||
+        ride.status === 'arriving' ||
+        ride.status === 'in_progress') && (
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/30 px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-emerald-200">
+            <Radio className="w-4 h-4 text-emerald-400 animate-pulse shrink-0" />
+            <span>
+              {isSimulatingDriverGps
+                ? 'Transmitiendo movimiento GPS en vivo en el mapa'
+                : 'Ubicación GPS lista para compartir en tiempo real'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleLiveVehicleTelemetry}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 cursor-pointer transition ${
+              isSimulatingDriverGps
+                ? 'bg-emerald-400 text-zinc-950'
+                : 'bg-zinc-800 text-white hover:bg-zinc-700'
+            }`}
+          >
+            {isSimulatingDriverGps ? 'En movimiento' : 'Mover GPS en vivo'}
+          </button>
+        </div>
+      )}
+
+      {/* Searching / Offers Stage */}
       {(ride.status === 'searching' || ride.status === 'negotiating') && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-400">Conductores respondiendo</span>
+            <span className="text-xs font-semibold text-zinc-400">
+              Conductores respondiendo ({pendingOffers.length})
+            </span>
             <button
               type="button"
               disabled={busy}
@@ -133,23 +206,19 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
               className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white transition cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              Simular oferta cercana
+              Recibir oferta cercana
             </button>
           </div>
 
           {pendingOffers.length === 0 ? (
-            <div className="rounded-3xl bg-zinc-900/60 border border-white/8 p-6 text-center space-y-3">
-              <div className="mx-auto w-16 h-11 flex items-center justify-center animate-car-float">
+            <div className="rounded-3xl bg-zinc-900/60 border border-white/8 p-5 text-center space-y-2.5">
+              <div className="mx-auto w-16 h-10 flex items-center justify-center animate-car-float">
                 <VehicleIllustration category={ride.vehicle_category} className="w-16 h-10" />
               </div>
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-zinc-200">
-                  Notificando a conductores en {ride.origin_municipality}
-                </p>
-                <p className="text-xs text-zinc-500">
-                  Pulsa “Simular oferta cercana” o responde tú mismo desde la pestaña Conductor.
-                </p>
-              </div>
+              <p className="text-xs text-zinc-300">
+                Avisando a conductores en <strong>{ride.province || ride.origin_municipality}</strong>.
+                Otro usuario conectado (o tú desde la pestaña Conductor) puede aceptar o contraofertar en vivo.
+              </p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -174,7 +243,8 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                             </span>
                           </div>
                           <div className="text-xs text-zinc-400 truncate">
-                            {offer.vehicle_desc} · <span className="font-mono text-zinc-300">{offer.vehicle_plate}</span>
+                            {offer.vehicle_desc} ·{' '}
+                            <span className="font-mono text-zinc-300">{offer.vehicle_plate}</span>
                           </div>
                         </div>
                       </div>
@@ -188,7 +258,7 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                             sameOrLower ? 'text-emerald-400' : 'text-amber-400'
                           }`}
                         >
-                          {sameOrLower ? 'Acepta tu tarifa' : 'Contraoferta'}
+                          {sameOrLower ? 'Acepta tu oferta' : 'Contraoferta'}
                         </span>
                       </div>
                     </div>
@@ -199,9 +269,9 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                       </p>
                     )}
 
-                    <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex items-center justify-between gap-3">
                       <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-medium">
-                        <Clock className="w-3.5 h-3.5" /> Llega en {offer.eta_minutes} min
+                        <Clock className="w-3.5 h-3.5" /> A {offer.eta_minutes} min
                         {offer.has_ac ? ' · A/C ❄️' : ''}
                       </span>
 
@@ -211,7 +281,7 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                         onClick={() => onAcceptOffer(offer)}
                         className="px-5 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs transition cursor-pointer"
                       >
-                        Aceptar
+                        Aceptar conductor
                       </button>
                     </div>
                   </div>
@@ -222,34 +292,38 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
         </div>
       )}
 
-      {/* Active Assigned Driver Card */}
+      {/* Assigned Driver Card + Controls */}
       {(ride.status === 'accepted' ||
         ride.status === 'arriving' ||
         ride.status === 'in_progress' ||
         ride.status === 'completed') && (
-        <div className="rounded-3xl bg-zinc-900 border border-white/12 p-4 space-y-4">
+        <div className="rounded-3xl bg-zinc-900 border border-white/12 p-4 space-y-3.5">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <div className="w-14 h-11 rounded-2xl bg-zinc-950 border border-white/10 flex items-center justify-center">
-                <VehicleIllustration category={ride.vehicle_category} className="w-12 h-8" />
+            <div className="flex items-center gap-3">
+              <div className="w-13 h-10 rounded-2xl bg-zinc-950 border border-white/10 flex items-center justify-center">
+                <VehicleIllustration category={ride.vehicle_category} className="w-11 h-7" />
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-bold text-sm text-white">
-                    {ride.driver_name || 'Osvany Rodríguez'}
+                    {roleView === 'passenger'
+                      ? ride.driver_name || 'Conductor Asignado'
+                      : `Pasajero: ${ride.passenger_name}`}
                   </span>
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 </div>
-                <p className="text-xs text-zinc-400">{ride.driver_vehicle || vehicleMeta.name}</p>
+                <p className="text-xs text-zinc-400">
+                  {ride.driver_vehicle || vehicleMeta.name}
+                </p>
               </div>
             </div>
 
-            <div className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-white/12 font-mono text-xs font-bold text-white">
+            <div className="px-2.5 py-1.5 rounded-xl bg-zinc-950 border border-white/12 font-mono text-xs font-bold text-white">
               {ride.driver_plate || 'P 084 219'}
             </div>
           </div>
 
-          {/* Action Bar: QR & Call */}
+          {/* Payment QR + Phone */}
           <div className="flex items-center gap-2">
             {(ride.payment_method === 'transfermovil' || ride.payment_method === 'enzona') && (
               <button
@@ -258,11 +332,11 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                 className="flex-1 py-2.5 px-3 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <QrCode className="w-4 h-4 text-sky-400" />
-                {showQrModal ? 'Ocultar QR' : `Pagar con ${payMeta.shortLabel}`}
+                {showQrModal ? 'Ocultar QR' : `QR ${payMeta.shortLabel}`}
               </button>
             )}
             <a
-              href="tel:+5352849102"
+              href={`tel:${ride.passenger_phone}`}
               className="py-2.5 px-4 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition"
             >
               <Phone className="w-3.5 h-3.5 text-emerald-400" />
@@ -271,8 +345,8 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
           </div>
 
           {showQrModal && (
-            <div className="rounded-2xl bg-zinc-950 border border-white/10 p-4 flex items-center gap-4">
-              <div className="w-20 h-20 rounded-xl bg-white p-2 shrink-0">
+            <div className="rounded-2xl bg-zinc-950 border border-white/10 p-3.5 flex items-center gap-3.5">
+              <div className="w-16 h-16 rounded-xl bg-white p-1.5 shrink-0">
                 <svg viewBox="0 0 100 100" className="w-full h-full fill-zinc-950">
                   <rect x="5" y="5" width="28" height="28" rx="4" />
                   <rect x="11" y="11" width="16" height="16" fill="white" />
@@ -283,35 +357,33 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                   <rect x="5" y="67" width="28" height="28" rx="4" />
                   <rect x="11" y="73" width="16" height="16" fill="white" />
                   <rect x="15" y="77" width="8" height="8" />
-                  <rect x="42" y="12" width="10" height="10" />
                   <rect x="42" y="32" width="16" height="16" />
-                  <rect x="12" y="42" width="20" height="10" />
                   <rect x="64" y="44" width="26" height="10" />
                   <rect x="44" y="64" width="14" height="26" />
-                  <rect x="68" y="68" width="22" height="22" />
                 </svg>
               </div>
-              <div className="space-y-1 text-xs">
-                <div className="font-semibold text-white">Transfermóvil / EnZona</div>
+              <div className="space-y-0.5 text-xs">
+                <div className="font-semibold text-white">Pago Digital Instantáneo</div>
                 <div className="font-mono text-zinc-300">9225 9598 7410 3328</div>
                 <div className="text-zinc-500">
-                  Importe: {formatCubanPrice(ride.final_price ?? ride.offered_price, ride.currency)}
+                  Total: {formatCubanPrice(ride.final_price ?? ride.offered_price, ride.currency)}
                 </div>
               </div>
             </div>
           )}
 
-          {/* Clean Stage Progression Button */}
+          {/* Stage Progression Controls */}
           {ride.status !== 'completed' && (
-            <div className="pt-1">
+            <div className="pt-0.5">
               {ride.status === 'accepted' && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => onAdvanceRideStatus('arriving')}
-                  className="w-full py-3 rounded-2xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs cursor-pointer transition"
+                  className="w-full py-3 rounded-2xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
                 >
-                  Simular llegada del conductor
+                  <Navigation className="w-3.5 h-3.5" />
+                  Marcar “Ya estoy en el punto de recogida”
                 </button>
               )}
               {ride.status === 'arriving' && (
@@ -321,7 +393,7 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                   onClick={() => onAdvanceRideStatus('in_progress')}
                   className="w-full py-3 rounded-2xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs cursor-pointer transition"
                 >
-                  Iniciar recorrido
+                  Iniciar viaje con GPS en tiempo real
                 </button>
               )}
               {ride.status === 'in_progress' && (
@@ -332,25 +404,58 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
                   className="w-full py-3 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
                 >
                   <Check className="w-4 h-4" />
-                  Completar viaje
+                  Completar viaje en destino
                 </button>
               )}
+            </div>
+          )}
+
+          {/* Mutual Rating after completion */}
+          {ride.status === 'completed' && (
+            <div className="rounded-2xl bg-zinc-950 border border-white/10 p-3.5 text-center space-y-2">
+              <div className="text-xs font-semibold text-zinc-300">
+                {ride.passenger_rating
+                  ? `¡Gracias! Calificaste este viaje con ${ride.passenger_rating} ★`
+                  : 'Califica al conductor / pasajero'}
+              </div>
+              <div className="flex items-center justify-center gap-2">
+                {[1, 2, 3, 4, 5].map((stars) => (
+                  <button
+                    key={stars}
+                    type="button"
+                    onClick={() => onRateCompletedRide(stars)}
+                    className="p-1.5 rounded-full hover:bg-zinc-800 transition cursor-pointer"
+                  >
+                    <Star
+                      className={`w-5 h-5 ${
+                        (ride.passenger_rating || 0) >= stars
+                          ? 'fill-amber-400 text-amber-400'
+                          : 'text-zinc-600'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Route Summary Minimal Card */}
-      <div className="rounded-2xl bg-zinc-900/50 border border-white/8 p-3.5 space-y-2.5 text-xs">
-        <div className="flex items-center gap-2.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-          <span className="text-zinc-300 truncate">{ride.origin_name}</span>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <span className="w-2 h-2 bg-rose-500 shrink-0" />
-          <span className="text-zinc-300 truncate">{ride.dest_name}</span>
-        </div>
-      </div>
+      {/* Real-Time Chat + Location Pin Sharing between Passenger & Driver */}
+      {ride.status !== 'cancelled' && (
+        <LiveRideChat
+          messages={messages}
+          currentRole={roleView}
+          senderName={
+            roleView === 'passenger'
+              ? ride.passenger_name
+              : ride.driver_name || 'Conductor'
+          }
+          onSendMessage={onSendMessage}
+          onSharePinInChat={onSharePinInChat}
+          busy={busy}
+        />
+      )}
 
       {/* Bottom Reset / Cancel */}
       {ride.status === 'completed' || ride.status === 'cancelled' ? (
@@ -359,14 +464,14 @@ export const ActiveRideTracker: React.FC<ActiveRideTrackerProps> = ({
           onClick={onCancelRide}
           className="w-full py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-sm transition cursor-pointer"
         >
-          Nuevo viaje
+          Solicitar otro viaje en Cuba
         </button>
       ) : (
         <button
           type="button"
           disabled={busy}
           onClick={onCancelRide}
-          className="w-full py-2.5 rounded-2xl text-xs font-medium text-zinc-400 hover:text-rose-400 hover:bg-zinc-900/60 inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+          className="w-full py-2 rounded-2xl text-xs font-medium text-zinc-500 hover:text-rose-400 inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
           Cancelar solicitud

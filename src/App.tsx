@@ -1,24 +1,28 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import {
   AlmendronRoute,
+  CubaPlace,
+  CubaProvinceMeta,
   CurrencyCode,
-  HavanaPlace,
   PaymentMethod,
   PiqueraDeparture,
   Profile,
   Ride,
+  RideMessage,
   RideMode,
   RideOffer,
+  UserRoleMode,
   VehicleCategory,
 } from './types/cubanUber';
 import {
-  calculateHavanaDistanceKm,
+  calculateCubaDistanceKm,
   convertCurrency,
   convertFromCup,
+  CUBA_PLACES,
+  CUBA_PROVINCES,
   EXCHANGE_RATES,
   formatCubanPrice,
-  HAVANA_PLACES,
   PAYMENT_METHODS,
   suggestCubanFareCup,
 } from './data/havanaData';
@@ -27,19 +31,25 @@ import { PassengerBookingForm } from './components/PassengerBookingForm';
 import { ActiveRideTracker } from './components/ActiveRideTracker';
 import { AlmendronRoutesView } from './components/AlmendronRoutesView';
 import { DriverBoteroBoard } from './components/DriverBoteroBoard';
+import { UserParticipationModal } from './components/UserParticipationModal';
 import { VehicleIllustration } from './components/VehicleIllustration';
 import {
   Clock,
   Compass,
+  MapPin,
   Navigation,
   RefreshCw,
   Route as RouteIcon,
+  UserPlus,
 } from 'lucide-react';
 
 type MainTab = 'passenger_direct' | 'almendron_routes' | 'driver_board' | 'history';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('passenger_direct');
+
+  // Nationwide Province Selector (Defaults to La Habana, switchable to any of the 15 provinces + Isla + Toda Cuba)
+  const [selectedProvince, setSelectedProvince] = useState<CubaProvinceMeta>(CUBA_PROVINCES[1]);
 
   // Supabase Live Data
   const [drivers, setDrivers] = useState<Profile[]>([]);
@@ -50,13 +60,25 @@ export function App() {
     localStorage.getItem('labotera_active_ride_id')
   );
   const [rideOffers, setRideOffers] = useState<RideOffer[]>([]);
+  const [rideMessages, setRideMessages] = useState<RideMessage[]>([]);
   const [selectedDriverId, setSelectedDriverId] = useState<string>(
-    '11111111-1111-1111-1111-111111111101'
+    () => localStorage.getItem('labotera_driver_id') || '11111111-1111-1111-1111-111111111101'
   );
 
+  // User Participation & Role View inside Active Ride
+  const [showRegisterModal, setShowRegisterModal] = useState<boolean>(false);
+  const [activeRideRoleView, setActiveRideRoleView] = useState<UserRoleMode>('passenger');
+
+  // Real-Time Geolocation Sharing State
+  const [myGpsCoords, setMyGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [isSharingMyGps, setIsSharingMyGps] = useState<boolean>(false);
+  const [isSharingDriverGps, setIsSharingDriverGps] = useState<boolean>(false);
+  const [isSimulatingDriverGps, setIsSimulatingDriverGps] = useState<boolean>(false);
+  const gpsWatchIdRef = useRef<number | null>(null);
+
   // Passenger Booking Form State
-  const [origin, setOrigin] = useState<HavanaPlace>(HAVANA_PLACES[0]);
-  const [destination, setDestination] = useState<HavanaPlace>(HAVANA_PLACES[1]);
+  const [origin, setOrigin] = useState<CubaPlace>(CUBA_PLACES[0]);
+  const [destination, setDestination] = useState<CubaPlace>(CUBA_PLACES[1]);
   const [mapSelectTarget, setMapSelectTarget] = useState<'origin' | 'destination'>('destination');
   const [rideMode, setRideMode] = useState<RideMode>('directo');
   const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>('almendron');
@@ -66,9 +88,13 @@ export function App() {
   const [offeredPrice, setOfferedPrice] = useState<number>(750);
   const [needsAc, setNeedsAc] = useState<boolean>(false);
   const [hasLuggage, setHasLuggage] = useState<boolean>(false);
-  const [passengerName, setPassengerName] = useState<string>('Yanet Pérez');
-  const [passengerPhone, setPassengerPhone] = useState<string>('+53 5 904 6612');
-  const [notes, setNotes] = useState<string>('Estoy en la esquina haciendo botella 👋');
+  const [passengerName, setPassengerName] = useState<string>(
+    () => localStorage.getItem('labotera_passenger_name') || 'Yanet Pérez'
+  );
+  const [passengerPhone, setPassengerPhone] = useState<string>(
+    () => localStorage.getItem('labotera_passenger_phone') || '+53 5 904 6612'
+  );
+  const [notes, setNotes] = useState<string>('Comparto ubicación GPS en tiempo real 📍');
 
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -77,11 +103,11 @@ export function App() {
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), 3600);
   }, []);
 
   const distanceKm = useMemo(
-    () => calculateHavanaDistanceKm(origin.lat, origin.lng, destination.lat, destination.lng),
+    () => calculateCubaDistanceKm(origin.lat, origin.lng, destination.lat, destination.lng),
     [origin, destination]
   );
 
@@ -94,12 +120,27 @@ export function App() {
     setOfferedPrice(convertFromCup(suggestedCup, currency));
   }, [suggestedCup, currency]);
 
+  // Switch province -> auto-pick local landmarks so user immediately has an intuitive route in that province
+  const handleSelectProvince = (prov: CubaProvinceMeta) => {
+    setSelectedProvince(prov);
+    if (prov.id !== 'all-cuba') {
+      const inProv = CUBA_PLACES.filter((p) => p.province === prov.name);
+      if (inProv.length >= 2) {
+        setOrigin(inProv[0]);
+        setDestination(inProv[1]);
+      } else if (inProv.length === 1) {
+        setOrigin(inProv[0]);
+      }
+    }
+  };
+
+  // Load initial data from Supabase
   const loadEverything = useCallback(async () => {
     const [profilesRes, routesRes, depRes, ridesRes] = await Promise.all([
       supabase.from('profiles').select('*').order('rating', { ascending: false }),
       supabase.from('almendron_routes').select('*').order('code', { ascending: true }),
       supabase.from('piquera_departures').select('*').order('departing_in_min', { ascending: true }),
-      supabase.from('rides').select('*').order('created_at', { ascending: false }).limit(30),
+      supabase.from('rides').select('*').order('created_at', { ascending: false }).limit(40),
     ]);
 
     if (profilesRes.data) {
@@ -115,13 +156,21 @@ export function App() {
     if (ridesRes.data) setAllRides(ridesRes.data as Ride[]);
   }, []);
 
-  const loadOffersForRide = useCallback(async (rideId: string) => {
-    const { data } = await supabase
-      .from('ride_offers')
-      .select('*')
-      .eq('ride_id', rideId)
-      .order('created_at', { ascending: false });
-    if (data) setRideOffers(data as RideOffer[]);
+  const loadOffersAndMessages = useCallback(async (rideId: string) => {
+    const [offersRes, msgsRes] = await Promise.all([
+      supabase
+        .from('ride_offers')
+        .select('*')
+        .eq('ride_id', rideId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('ride_messages')
+        .select('*')
+        .eq('ride_id', rideId)
+        .order('created_at', { ascending: true }),
+    ]);
+    if (offersRes.data) setRideOffers(offersRes.data as RideOffer[]);
+    if (msgsRes.data) setRideMessages(msgsRes.data as RideMessage[]);
   }, []);
 
   useEffect(() => {
@@ -131,25 +180,38 @@ export function App() {
   useEffect(() => {
     if (activeRideId) {
       localStorage.setItem('labotera_active_ride_id', activeRideId);
-      loadOffersForRide(activeRideId);
+      loadOffersAndMessages(activeRideId);
     } else {
       localStorage.removeItem('labotera_active_ride_id');
       setRideOffers([]);
+      setRideMessages([]);
+      setIsSimulatingDriverGps(false);
     }
-  }, [activeRideId, loadOffersForRide]);
+  }, [activeRideId, loadOffersAndMessages]);
 
+  // Supabase Realtime Subscriptions (Database Changes + Live Broadcast Telemetry)
   useEffect(() => {
     const channel = supabase
-      .channel('labotera-havana-live')
+      .channel('labotera-cuba-national')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rides' }, () => {
         loadEverything();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ride_offers' }, (payload) => {
         const rec = (payload.new || payload.old) as { ride_id?: string } | undefined;
         if (activeRideId && rec?.ride_id === activeRideId) {
-          loadOffersForRide(activeRideId);
+          loadOffersAndMessages(activeRideId);
         }
       })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ride_messages' },
+        (payload) => {
+          const rec = (payload.new || payload.old) as { ride_id?: string } | undefined;
+          if (activeRideId && rec?.ride_id === activeRideId) {
+            loadOffersAndMessages(activeRideId);
+          }
+        }
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'piquera_departures' }, () => {
         loadEverything();
       })
@@ -163,7 +225,7 @@ export function App() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [activeRideId, loadEverything, loadOffersForRide]);
+  }, [activeRideId, loadEverything, loadOffersAndMessages]);
 
   const activeRide = useMemo(
     () => (activeRideId ? allRides.find((r) => r.id === activeRideId) || null : null),
@@ -185,11 +247,169 @@ export function App() {
     [allRides]
   );
 
-  const handleSelectPlaceFromMap = (place: HavanaPlace) => {
+  // Real-Time Browser Geolocation Sharing (HTML5 watchPosition synced to Supabase!)
+  const toggleShareMyGps = useCallback(() => {
+    if (isSharingMyGps) {
+      if (gpsWatchIdRef.current !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+        gpsWatchIdRef.current = null;
+      }
+      setIsSharingMyGps(false);
+      showToast('Dejaste de compartir tu ubicación GPS');
+      return;
+    }
+
+    const pushCoordsToSupabase = async (lat: number, lng: number) => {
+      setMyGpsCoords({ lat, lng });
+      if (activeRideId) {
+        await supabase
+          .from('rides')
+          .update({
+            passenger_live_lat: lat,
+            passenger_live_lng: lng,
+            passenger_sharing_gps: true,
+          })
+          .eq('id', activeRideId);
+      }
+    };
+
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          // Check if user is physically inside Cuba bounding box; if outside Cuba, offer their real GPS or anchor near their selected Cuban origin so map stays meaningful
+          const insideCuba =
+            latitude >= 19.5 && latitude <= 23.5 && longitude >= -85.2 && longitude <= -74.0;
+          const finalLat = insideCuba ? latitude : origin.lat + 0.0018;
+          const finalLng = insideCuba ? longitude : origin.lng - 0.0018;
+
+          setIsSharingMyGps(true);
+          pushCoordsToSupabase(finalLat, finalLng);
+          showToast(
+            insideCuba
+              ? '📍 Ubicación GPS en Cuba compartida en tiempo real'
+              : '📍 GPS activo en tiempo real (sincronizado en tu punto en Cuba)'
+          );
+
+          gpsWatchIdRef.current = navigator.geolocation.watchPosition((upd) => {
+            const uLat = insideCuba ? upd.coords.latitude : finalLat + (Math.random() - 0.5) * 0.0006;
+            const uLng = insideCuba ? upd.coords.longitude : finalLng + (Math.random() - 0.5) * 0.0006;
+            pushCoordsToSupabase(uLat, uLng);
+          });
+        },
+        () => {
+          // Fallback if browser blocks geolocation permission inside iframe
+          const simLat = origin.lat + 0.0015;
+          const simLng = origin.lng - 0.0015;
+          setIsSharingMyGps(true);
+          pushCoordsToSupabase(simLat, simLng);
+          showToast('📍 Compartiendo ubicación en vivo en el mapa');
+        },
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    } else {
+      const simLat = origin.lat + 0.0015;
+      const simLng = origin.lng - 0.0015;
+      setIsSharingMyGps(true);
+      pushCoordsToSupabase(simLat, simLng);
+      showToast('📍 Compartiendo ubicación en vivo');
+    }
+  }, [isSharingMyGps, activeRideId, origin.lat, origin.lng, showToast]);
+
+  // Share Driver's Live GPS on the Map (Updates `profiles` lat/lng in Supabase so all passengers see the car move!)
+  useEffect(() => {
+    if (!isSharingDriverGps || !selectedDriver) return;
+    const interval = setInterval(async () => {
+      const nextLat = selectedDriver.lat + (Math.random() - 0.45) * 0.0022;
+      const nextLng = selectedDriver.lng + (Math.random() - 0.45) * 0.0022;
+      await supabase
+        .from('profiles')
+        .update({
+          lat: nextLat,
+          lng: nextLng,
+          last_seen_at: new Date().toISOString(),
+        })
+        .eq('id', selectedDriver.id);
+    }, 3500);
+    return () => clearInterval(interval);
+  }, [isSharingDriverGps, selectedDriver]);
+
+  // Live Vehicle Telemetry Stream along Active Ride Route (Real-time movement synced to Supabase!)
+  useEffect(() => {
+    if (!isSimulatingDriverGps || !activeRide) return;
+
+    let step = 0;
+    const totalSteps = 18;
+    const startLat = activeRide.driver_live_lat || activeRide.origin_lat - 0.008;
+    const startLng = activeRide.driver_live_lng || activeRide.origin_lng - 0.008;
+    const targetLat =
+      activeRide.status === 'in_progress' ? activeRide.dest_lat : activeRide.origin_lat;
+    const targetLng =
+      activeRide.status === 'in_progress' ? activeRide.dest_lng : activeRide.origin_lng;
+
+    const timer = setInterval(async () => {
+      step += 1;
+      const t = Math.min(1, step / totalSteps);
+      const curLat = startLat + (targetLat - startLat) * t;
+      const curLng = startLng + (targetLng - startLng) * t;
+
+      await supabase
+        .from('rides')
+        .update({
+          driver_live_lat: curLat,
+          driver_live_lng: curLng,
+          driver_sharing_gps: true,
+        })
+        .eq('id', activeRide.id);
+
+      if (t >= 1) {
+        setIsSimulatingDriverGps(false);
+      }
+    }, 2200);
+
+    return () => clearInterval(timer);
+  }, [isSimulatingDriverGps, activeRide]);
+
+  // Select custom point anywhere in Cuba by tapping the map!
+  const handleSelectCustomPoint = (lat: number, lng: number) => {
+    // Find nearest province for clean labeling
+    let closestProv = 'Cuba';
+    let minDist = Infinity;
+    for (const p of CUBA_PROVINCES) {
+      if (p.id === 'all-cuba') continue;
+      const d = Math.hypot(p.centerLat - lat, p.centerLng - lng);
+      if (d < minDist) {
+        minDist = d;
+        closestProv = p.name;
+      }
+    }
+
+    const customPlace: CubaPlace = {
+      id: `custom-${lat.toFixed(4)}-${lng.toFixed(4)}`,
+      name: `Punto en mapa (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+      shortName: `Pin en ${closestProv}`,
+      municipality: closestProv,
+      province: closestProv,
+      lat,
+      lng,
+      landmarkTag: 'Ubicación exacta en mapa',
+    };
+
+    if (mapSelectTarget === 'origin') {
+      setOrigin(customPlace);
+      setMapSelectTarget('destination');
+      showToast(`Salida fijada en ${closestProv}`);
+    } else {
+      setDestination(customPlace);
+      showToast(`Destino fijado en ${closestProv}`);
+    }
+  };
+
+  const handleSelectPlaceFromMap = (place: CubaPlace) => {
     if (mapSelectTarget === 'origin') {
       setOrigin(place);
       setMapSelectTarget('destination');
-      showToast(`Recogida: ${place.shortName}`);
+      showToast(`Salida: ${place.shortName}`);
     } else {
       setDestination(place);
       showToast(`Destino: ${place.shortName}`);
@@ -217,6 +437,96 @@ export function App() {
     }
   };
 
+  // Register New Passenger Profile
+  const handleRegisterPassenger = async (info: {
+    fullName: string;
+    phone: string;
+    province: string;
+  }) => {
+    setBusy(true);
+    try {
+      setPassengerName(info.fullName);
+      setPassengerPhone(info.phone);
+      localStorage.setItem('labotera_passenger_name', info.fullName);
+      localStorage.setItem('labotera_passenger_phone', info.phone);
+
+      await supabase.from('profiles').insert({
+        full_name: info.fullName,
+        phone: info.phone,
+        role: 'passenger',
+        province: info.province,
+        municipality: info.province,
+        is_online: true,
+      });
+
+      const foundProv = CUBA_PROVINCES.find((p) => p.name === info.province);
+      if (foundProv) handleSelectProvince(foundProv);
+
+      showToast(`¡Bienvenido, ${info.fullName}! Ya puedes pedir viajes en toda Cuba.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Register New Driver (Uber Cubano) Profile in Supabase & Put Live on Map!
+  const handleRegisterDriver = async (info: {
+    fullName: string;
+    nickname: string;
+    phone: string;
+    province: string;
+    municipality: string;
+    vehicleType: VehicleCategory;
+    vehicleModel: string;
+    vehiclePlate: string;
+    hasAc: boolean;
+    lat: number;
+    lng: number;
+  }) => {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .insert({
+          full_name: info.fullName,
+          nickname: info.nickname,
+          phone: info.phone,
+          role: 'driver',
+          avatar_color: '#10B981',
+          rating: 5.0,
+          trips_count: 1,
+          vehicle_type: info.vehicleType,
+          vehicle_model: info.vehicleModel,
+          vehicle_plate: info.vehiclePlate,
+          vehicle_color: 'Personalizado',
+          has_ac: info.hasAc,
+          is_online: true,
+          lat: info.lat,
+          lng: info.lng,
+          municipality: info.municipality,
+          province: info.province,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      await loadEverything();
+
+      if (data) {
+        setSelectedDriverId(data.id);
+        localStorage.setItem('labotera_driver_id', data.id);
+      }
+
+      const foundProv = CUBA_PROVINCES.find((p) => p.name === info.province);
+      if (foundProv) setSelectedProvince(foundProv);
+
+      setActiveTab('driver_board');
+      showToast(`🚘 ¡Ya estás activo en el mapa de ${info.province}!`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Create Ride Request in Supabase
   const handleSubmitRide = async (e: React.FormEvent) => {
     e.preventDefault();
     if (origin.id === destination.id) return;
@@ -227,15 +537,16 @@ export function App() {
         .insert({
           passenger_name: passengerName.trim() || 'Pasajero',
           passenger_phone: passengerPhone.trim() || '+53 5 000 0000',
+          province: origin.province,
           ride_mode: rideMode,
           vehicle_category: vehicleCategory,
           seats_requested: rideMode === 'mensajeria' ? 1 : seats,
           origin_name: origin.name,
-          origin_municipality: origin.municipality,
+          origin_municipality: `${origin.municipality}, ${origin.province}`,
           origin_lat: origin.lat,
           origin_lng: origin.lng,
           dest_name: destination.name,
-          dest_municipality: destination.municipality,
+          dest_municipality: `${destination.municipality}, ${destination.province}`,
           dest_lat: destination.lat,
           dest_lng: destination.lng,
           distance_km: distanceKm,
@@ -246,6 +557,9 @@ export function App() {
           notes: notes.trim() || null,
           needs_ac: needsAc,
           has_luggage: hasLuggage,
+          passenger_live_lat: isSharingMyGps && myGpsCoords ? myGpsCoords.lat : origin.lat,
+          passenger_live_lng: isSharingMyGps && myGpsCoords ? myGpsCoords.lng : origin.lng,
+          passenger_sharing_gps: isSharingMyGps,
           status: 'searching',
         })
         .select()
@@ -255,24 +569,28 @@ export function App() {
       if (data) {
         setAllRides((prev) => [data as Ride, ...prev]);
         setActiveRideId(data.id);
-        showToast('Solicitud enviada a conductores cercanos');
+        setActiveRideRoleView('passenger');
+        showToast(`Solicitud publicada en ${origin.province}`);
       }
     } catch (err) {
       console.error(err);
-      showToast('No se pudo conectar. Intenta de nuevo.');
+      showToast('Error de conexión. Intenta nuevamente.');
     } finally {
       setBusy(false);
     }
   };
 
+  // Simulate nearby Driver Offer (preferring drivers in the same province!)
   const handleSimulateBoteroOffer = async () => {
     if (!activeRide) return;
     setBusy(true);
     try {
-      const candidates = driverProfiles.filter((d) => d.is_online);
+      const online = driverProfiles.filter((d) => d.is_online);
+      const inSameProv = online.filter((d) => d.province === activeRide.province);
+      const pool = inSameProv.length > 0 ? inSameProv : online;
       const matching =
-        candidates.find((d) => d.vehicle_type === activeRide.vehicle_category) ||
-        candidates[Math.floor(Math.random() * Math.max(1, candidates.length))];
+        pool.find((d) => d.vehicle_type === activeRide.vehicle_category) ||
+        pool[Math.floor(Math.random() * Math.max(1, pool.length))];
 
       if (!matching) return;
 
@@ -284,20 +602,19 @@ export function App() {
         : Number(activeRide.offered_price) + bump;
 
       const messages = [
-        'Estoy a 3 cuadras, llego enseguida.',
-        'Acepto Transfermóvil sin problema.',
-        'Vehículo cómodo y listo para salir.',
-        'Voy directo por la vía más rápida.',
+        'Veo tu ubicación en el mapa, salgo para allá.',
+        'Acepto Transfermóvil y comparto mi GPS en vivo.',
+        'Estoy cerca del punto de recogida, listo para salir.',
       ];
 
-      const { error } = await supabase.from('ride_offers').insert({
+      await supabase.from('ride_offers').insert({
         ride_id: activeRide.id,
         driver_id: matching.id,
         driver_name: matching.full_name,
         driver_nickname: matching.nickname,
         driver_rating: matching.rating,
         vehicle_type: matching.vehicle_type || activeRide.vehicle_category,
-        vehicle_desc: matching.vehicle_model || 'Chevy Bel Air 57',
+        vehicle_desc: matching.vehicle_model || 'Auto Particular',
         vehicle_plate: matching.vehicle_plate || 'P 084 219',
         has_ac: matching.has_ac,
         amount: offerAmount,
@@ -307,20 +624,19 @@ export function App() {
         status: 'pending',
       });
 
-      if (error) throw error;
-
       await supabase
         .from('rides')
         .update({ status: 'negotiating', updated_at: new Date().toISOString() })
         .eq('id', activeRide.id);
 
-      await Promise.all([loadOffersForRide(activeRide.id), loadEverything()]);
+      await Promise.all([loadOffersAndMessages(activeRide.id), loadEverything()]);
       showToast(`Nueva oferta de ${matching.full_name}`);
     } finally {
       setBusy(false);
     }
   };
 
+  // Accept Offer -> Initialize Driver Live GPS on Map & Start Telemetry!
   const handleAcceptOffer = async (offer: RideOffer) => {
     if (!activeRide) return;
     setBusy(true);
@@ -334,12 +650,24 @@ export function App() {
           driver_vehicle: offer.vehicle_desc,
           driver_plate: offer.vehicle_plate,
           final_price: offer.amount,
+          driver_live_lat: activeRide.origin_lat - 0.007,
+          driver_live_lng: activeRide.origin_lng - 0.007,
+          driver_sharing_gps: true,
           status: 'accepted',
           updated_at: new Date().toISOString(),
         })
         .eq('id', activeRide.id);
 
-      await Promise.all([loadEverything(), loadOffersForRide(activeRide.id)]);
+      await supabase.from('ride_messages').insert({
+        ride_id: activeRide.id,
+        sender_role: 'driver',
+        sender_name: offer.driver_name,
+        body: '¡Trato cerrado! Ya te comparto mi ubicación GPS en tiempo real rumbo a ti.',
+        msg_type: 'text',
+      });
+
+      await Promise.all([loadEverything(), loadOffersAndMessages(activeRide.id)]);
+      setIsSimulatingDriverGps(true);
       showToast(`Viaje confirmado con ${offer.driver_name}`);
     } finally {
       setBusy(false);
@@ -355,12 +683,93 @@ export function App() {
         .update({ status: nextStatus, updated_at: new Date().toISOString() })
         .eq('id', activeRide.id);
       await loadEverything();
+      if (nextStatus === 'in_progress') {
+        setIsSimulatingDriverGps(true);
+      }
       if (nextStatus === 'completed') {
-        showToast('Viaje completado con éxito');
+        setIsSimulatingDriverGps(false);
+        showToast('¡Viaje completado! Puedes calificar la experiencia.');
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSendChatMessage = async (body: string) => {
+    if (!activeRide) return;
+    const senderName =
+      activeRideRoleView === 'passenger'
+        ? activeRide.passenger_name
+        : activeRide.driver_name || selectedDriver?.full_name || 'Conductor';
+
+    await supabase.from('ride_messages').insert({
+      ride_id: activeRide.id,
+      sender_role: activeRideRoleView,
+      sender_name: senderName,
+      body,
+      msg_type: 'text',
+    });
+    await loadOffersAndMessages(activeRide.id);
+  };
+
+  const handleSharePinInChat = async () => {
+    if (!activeRide) return;
+    const isPass = activeRideRoleView === 'passenger';
+    const lat = isPass
+      ? myGpsCoords?.lat || activeRide.origin_lat
+      : activeRide.driver_live_lat || activeRide.origin_lat;
+    const lng = isPass
+      ? myGpsCoords?.lng || activeRide.origin_lng
+      : activeRide.driver_live_lng || activeRide.origin_lng;
+
+    const senderName = isPass
+      ? activeRide.passenger_name
+      : activeRide.driver_name || selectedDriver?.full_name || 'Conductor';
+
+    await supabase.from('ride_messages').insert({
+      ride_id: activeRide.id,
+      sender_role: activeRideRoleView,
+      sender_name: senderName,
+      body: isPass
+        ? '📍 Ubicación exacta del pasajero actualizada'
+        : '🚘 Ubicación en vivo del vehículo actualizada',
+      msg_type: 'location_pin',
+      lat,
+      lng,
+    });
+
+    if (isPass) {
+      await supabase
+        .from('rides')
+        .update({
+          passenger_live_lat: lat,
+          passenger_live_lng: lng,
+          passenger_sharing_gps: true,
+        })
+        .eq('id', activeRide.id);
+    } else {
+      await supabase
+        .from('rides')
+        .update({
+          driver_live_lat: lat,
+          driver_live_lng: lng,
+          driver_sharing_gps: true,
+        })
+        .eq('id', activeRide.id);
+    }
+
+    await Promise.all([loadOffersAndMessages(activeRide.id), loadEverything()]);
+    showToast('📍 Pin de ubicación enviado al chat y al mapa');
+  };
+
+  const handleRateCompletedRide = async (stars: number) => {
+    if (!activeRide) return;
+    await supabase
+      .from('rides')
+      .update({ passenger_rating: stars })
+      .eq('id', activeRide.id);
+    await loadEverything();
+    showToast(`Calificación de ${stars} estrellas guardada`);
   };
 
   const handleCancelOrResetRide = async () => {
@@ -400,6 +809,7 @@ export function App() {
       await supabase.from('rides').insert({
         passenger_name: passengerName || 'Pasajero',
         passenger_phone: passengerPhone || '+53 5 000 0000',
+        province: routeObj?.province || 'Cuba',
         driver_id: dep.driver_id,
         driver_name: dep.driver_name,
         driver_vehicle: dep.car_model,
@@ -412,12 +822,12 @@ export function App() {
         origin_municipality: 'Piquera',
         origin_lat: 23.1352,
         origin_lng: -82.3596,
-        dest_name: routeObj?.destination_name || 'Ruta compartida',
-        dest_municipality: routeObj?.code || 'La Habana',
+        dest_name: routeObj?.destination_name || 'Colectivo',
+        dest_municipality: routeObj?.code || 'Cuba',
         dest_lat: 23.1228,
         dest_lng: -82.4235,
-        distance_km: 6.5,
-        estimated_minutes: 18,
+        distance_km: 12,
+        estimated_minutes: 25,
         offered_price: dep.fare_cup * seatsBooked,
         final_price: dep.fare_cup * seatsBooked,
         currency: 'CUP',
@@ -427,7 +837,7 @@ export function App() {
       });
 
       await loadEverything();
-      showToast(`Asiento reservado con ${dep.driver_name}`);
+      showToast(`Cupo reservado con ${dep.driver_name}`);
     } finally {
       setBusy(false);
     }
@@ -451,19 +861,31 @@ export function App() {
         .update({
           driver_id: driver.id,
           driver_name: driver.full_name,
-          driver_vehicle: driver.vehicle_model || 'Almendrón Clásico',
+          driver_vehicle: driver.vehicle_model || 'Auto Particular',
           driver_plate: driver.vehicle_plate || 'P 084 219',
           final_price: ride.offered_price,
+          driver_live_lat: driver.lat,
+          driver_live_lng: driver.lng,
+          driver_sharing_gps: true,
           status: 'accepted',
           updated_at: new Date().toISOString(),
         })
         .eq('id', ride.id);
 
+      await supabase.from('ride_messages').insert({
+        ride_id: ride.id,
+        sender_role: 'driver',
+        sender_name: driver.full_name,
+        body: '¡Acepté tu solicitud! Voy en camino compartiendo mi GPS.',
+        msg_type: 'text',
+      });
+
       await loadEverything();
-      showToast(`Viaje de ${ride.passenger_name} aceptado`);
-      if (activeRideId === ride.id) {
-        setActiveTab('passenger_direct');
-      }
+      setActiveRideId(ride.id);
+      setActiveRideRoleView('driver');
+      setActiveTab('passenger_direct');
+      setIsSimulatingDriverGps(true);
+      showToast(`Aceptaste el viaje de ${ride.passenger_name}`);
     } finally {
       setBusy(false);
     }
@@ -485,7 +907,7 @@ export function App() {
         driver_nickname: driver.nickname,
         driver_rating: driver.rating,
         vehicle_type: (driver.vehicle_type as VehicleCategory) || ride.vehicle_category,
-        vehicle_desc: driver.vehicle_model || 'Chevy Bel Air 57',
+        vehicle_desc: driver.vehicle_model || 'Auto Particular',
         vehicle_plate: driver.vehicle_plate || 'P 084 219',
         has_ac: driver.has_ac,
         amount,
@@ -502,9 +924,9 @@ export function App() {
 
       await loadEverything();
       if (activeRideId === ride.id) {
-        await loadOffersForRide(ride.id);
+        await loadOffersAndMessages(ride.id);
       }
-      showToast(`Oferta enviada a ${ride.passenger_name}`);
+      showToast(`Contraoferta enviada a ${ride.passenger_name}`);
     } finally {
       setBusy(false);
     }
@@ -517,7 +939,7 @@ export function App() {
     try {
       await supabase.from('piquera_departures').insert(payload);
       await loadEverything();
-      showToast('Salida publicada en piquera');
+      showToast('Salida publicada en vivo');
     } finally {
       setBusy(false);
     }
@@ -527,9 +949,19 @@ export function App() {
 
   return (
     <div className="relative min-h-screen lg:h-screen w-full bg-[#09090B] text-zinc-100 overflow-x-hidden lg:overflow-hidden flex flex-col lg:block">
-      {/* FULL-SCREEN INTERACTIVE MAP CANVAS (Desktop Full-Bleed, Mobile Top Hero) */}
-      <div className="relative h-[330px] sm:h-[390px] lg:fixed lg:inset-0 lg:h-full w-full z-0">
+      {/* User Participation Modal (Join as Passenger or Driver anywhere in Cuba) */}
+      <UserParticipationModal
+        open={showRegisterModal}
+        onClose={() => setShowRegisterModal(false)}
+        onRegisterPassenger={handleRegisterPassenger}
+        onRegisterDriver={handleRegisterDriver}
+        busy={busy}
+      />
+
+      {/* REAL INTERACTIVE CUBA NATIONAL MAP (Full-screen canvas) */}
+      <div className="relative h-[360px] sm:h-[420px] lg:fixed lg:inset-0 lg:h-full w-full z-0">
         <HavanaMap
+          selectedProvince={selectedProvince}
           origin={origin}
           destination={destination}
           drivers={drivers}
@@ -538,40 +970,64 @@ export function App() {
           activeRide={activeTab === 'passenger_direct' ? activeRide : null}
           selectTarget={mapSelectTarget}
           onSelectPlace={handleSelectPlaceFromMap}
+          onSelectCustomPoint={handleSelectCustomPoint}
           onToggleSelectTarget={setMapSelectTarget}
-          fullBleed
+          myGpsCoords={myGpsCoords}
+          isSharingMyGps={isSharingMyGps}
+          onToggleShareMyGps={toggleShareMyGps}
         />
-        {/* Subtle gradient vignette on mobile bottom edge for smooth sheet transition */}
-        <div className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#09090B] to-transparent" />
+        <div className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#09090B] to-transparent z-[400]" />
       </div>
 
-      {/* FLOATING TOP BAR (Glassmorphic Brand + Segmented Navigation) */}
-      <header className="fixed lg:absolute top-3 inset-x-3 lg:top-5 lg:inset-x-6 z-30 pointer-events-none flex items-center justify-between gap-3">
-        {/* Brand Pill */}
-        <div className="pointer-events-auto flex items-center gap-2.5 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full pl-2 pr-4 py-1.5 shadow-2xl">
+      {/* FLOATING TOP HEADER + CUBA PROVINCE SELECTOR */}
+      <header className="fixed lg:absolute top-3 inset-x-3 lg:top-4 lg:inset-x-6 z-[600] pointer-events-none flex flex-wrap items-center justify-between gap-2">
+        {/* Brand + Province Jump Dropdown */}
+        <div className="pointer-events-auto flex items-center gap-2 bg-zinc-950/88 backdrop-blur-xl border border-white/12 rounded-full pl-2 pr-3 py-1.5 shadow-2xl">
           <div className="w-7 h-7 rounded-full bg-white text-zinc-950 flex items-center justify-center font-black text-xs tracking-tighter">
             LB
           </div>
-          <span className="font-bold text-sm tracking-tight text-white">La Botera</span>
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-zinc-400 pl-2 border-l border-white/10">
+          <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">
+            La Botera
+          </span>
+
+          {/* Province Selector across all Cuba */}
+          <div className="flex items-center gap-1 pl-1.5 sm:border-l border-white/10">
+            <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <select
+              value={selectedProvince.id}
+              onChange={(e) => {
+                const found = CUBA_PROVINCES.find((p) => p.id === e.target.value);
+                if (found) handleSelectProvince(found);
+              }}
+              className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer pr-1"
+            >
+              {CUBA_PROVINCES.map((prov) => (
+                <option key={prov.id} value={prov.id} className="bg-zinc-950 text-white">
+                  {prov.shortLabel}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-zinc-400 pl-2 border-l border-white/10">
             <span
               className={`w-1.5 h-1.5 rounded-full ${
                 realtimeConnected ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            {onlineDriversCount} activos
+            {onlineDriversCount} en Cuba
           </span>
         </div>
 
-        {/* Desktop Floating Navigation Dock */}
-        <nav className="hidden md:flex pointer-events-auto items-center gap-1 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full p-1 shadow-2xl">
+        {/* Desktop Floating Navigation */}
+        <nav className="hidden md:flex pointer-events-auto items-center gap-1 bg-zinc-950/88 backdrop-blur-xl border border-white/12 rounded-full p-1 shadow-2xl">
           <button
             type="button"
             onClick={() => {
               setActiveTab('passenger_direct');
               setSelectedRouteId(null);
             }}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'passenger_direct'
                 ? 'bg-white text-zinc-950 shadow-sm'
                 : 'text-zinc-400 hover:text-white'
@@ -589,27 +1045,27 @@ export function App() {
           <button
             type="button"
             onClick={() => setActiveTab('almendron_routes')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'almendron_routes'
                 ? 'bg-white text-zinc-950 shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
             <RouteIcon className="w-3.5 h-3.5" />
-            Rutas
+            Colectivos
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('driver_board')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'driver_board'
                 ? 'bg-white text-zinc-950 shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
-            Conductor
+            Modo Conductor
             {openRidesForBoteros.length > 0 && (
               <span
                 className={`px-1.5 rounded-full text-[10px] font-bold ${
@@ -626,7 +1082,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setActiveTab('history')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'history'
                 ? 'bg-white text-zinc-950 shadow-sm'
                 : 'text-zinc-400 hover:text-white'
@@ -637,16 +1093,25 @@ export function App() {
           </button>
         </nav>
 
-        {/* Subtle Rate Pill on Desktop Right */}
-        <div className="hidden xl:flex pointer-events-auto items-center gap-2 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full px-3.5 py-1.5 text-xs text-zinc-400 shadow-2xl">
-          <span>1 USD ≈ {EXCHANGE_RATES.USD} CUP</span>
+        {/* Join / Participate CTA Button */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <span className="hidden xl:inline-flex bg-zinc-950/88 backdrop-blur-xl border border-white/12 rounded-full px-3 py-1.5 text-xs text-zinc-400">
+            1 USD ≈ {EXCHANGE_RATES.USD} CUP
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowRegisterModal(true)}
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs px-3.5 py-2 rounded-full shadow-2xl transition cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Participar</span>
+          </button>
         </div>
       </header>
 
-      {/* FLOATING LEFT PANEL (Desktop Glass Card / Mobile Bottom Sheet) */}
-      <main className="relative z-20 -mt-6 lg:mt-0 lg:absolute lg:top-20 lg:left-6 lg:bottom-6 lg:w-[420px] xl:w-[440px] flex flex-col">
-        <div className="flex-1 bg-[#09090B] lg:bg-zinc-950/92 lg:backdrop-blur-2xl rounded-t-3xl lg:rounded-3xl border-t lg:border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.75)] p-5 pb-24 md:pb-6 overflow-y-auto">
-          {/* Mobile Sheet Handle */}
+      {/* FLOATING LEFT PANEL / MOBILE SHEET */}
+      <main className="relative z-[500] -mt-5 lg:mt-0 lg:absolute lg:top-20 lg:left-6 lg:bottom-6 lg:w-[430px] xl:w-[450px] flex flex-col">
+        <div className="flex-1 bg-[#09090B] lg:bg-zinc-950/92 lg:backdrop-blur-2xl rounded-t-3xl lg:rounded-3xl border-t lg:border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.8)] p-5 pb-24 md:pb-6 overflow-y-auto">
           <div className="lg:hidden w-10 h-1 rounded-full bg-zinc-800 mx-auto mb-4" />
 
           {activeTab === 'passenger_direct' && (
@@ -655,14 +1120,23 @@ export function App() {
                 <ActiveRideTracker
                   ride={activeRide}
                   offers={rideOffers}
+                  messages={rideMessages}
+                  roleView={activeRideRoleView}
+                  onSwitchRoleView={setActiveRideRoleView}
                   onAcceptOffer={handleAcceptOffer}
                   onSimulateBoteroOffer={handleSimulateBoteroOffer}
                   onAdvanceRideStatus={handleAdvanceRideStatus}
+                  onToggleLiveVehicleTelemetry={() => setIsSimulatingDriverGps((v) => !v)}
+                  isSimulatingDriverGps={isSimulatingDriverGps}
+                  onSendMessage={handleSendChatMessage}
+                  onSharePinInChat={handleSharePinInChat}
+                  onRateCompletedRide={handleRateCompletedRide}
                   onCancelRide={handleCancelOrResetRide}
                   busy={busy}
                 />
               ) : (
                 <PassengerBookingForm
+                  selectedProvinceName={selectedProvince.name}
                   origin={origin}
                   destination={destination}
                   onChangeOrigin={setOrigin}
@@ -697,6 +1171,8 @@ export function App() {
                   onChangePassengerPhone={setPassengerPhone}
                   notes={notes}
                   onChangeNotes={setNotes}
+                  isSharingMyGps={isSharingMyGps}
+                  onToggleShareMyGps={toggleShareMyGps}
                   onSubmitRide={handleSubmitRide}
                   busy={busy}
                 />
@@ -717,15 +1193,29 @@ export function App() {
 
           {activeTab === 'driver_board' && selectedDriver && (
             <DriverBoteroBoard
+              selectedProvinceName={selectedProvince.name}
               openRides={openRidesForBoteros}
               driverProfiles={driverProfiles}
               selectedDriver={selectedDriver}
-              onChangeDriver={(d) => setSelectedDriverId(d.id)}
+              onChangeDriver={(d) => {
+                setSelectedDriverId(d.id);
+                localStorage.setItem('labotera_driver_id', d.id);
+              }}
               onToggleDriverOnline={handleToggleDriverOnline}
               onAcceptRideDirectly={handleDriverAcceptDirectly}
               onSendCounterOffer={handleDriverSendCounterOffer}
               routes={routes}
               onPublishPiqueraDeparture={handlePublishPiqueraDeparture}
+              onOpenRegisterModal={() => setShowRegisterModal(true)}
+              isSharingDriverGps={isSharingDriverGps}
+              onToggleShareDriverGps={() => {
+                setIsSharingDriverGps((v) => !v);
+                showToast(
+                  !isSharingDriverGps
+                    ? '🚘 Transmitiendo GPS del vehículo en el mapa'
+                    : 'Transmisión GPS pausada'
+                );
+              }}
               busy={busy}
             />
           )}
@@ -734,8 +1224,8 @@ export function App() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-white tracking-tight">Actividad</h2>
-                  <p className="text-xs text-zinc-400">Viajes recientes en tiempo real</p>
+                  <h2 className="text-lg font-bold text-white tracking-tight">Actividad en Cuba</h2>
+                  <p className="text-xs text-zinc-400">Viajes en vivo en todas las provincias</p>
                 </div>
                 <button
                   type="button"
@@ -761,11 +1251,18 @@ export function App() {
                     <div className="flex items-center gap-3 min-w-0">
                       <VehicleIllustration category={r.vehicle_category} className="w-11 h-7 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white truncate">
-                          {r.dest_name.split('(')[0].trim()}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-white truncate">
+                            {r.dest_name.split('(')[0].trim()}
+                          </span>
+                          {r.province && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 shrink-0">
+                              {r.province}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-zinc-400 truncate">
-                          Desde {r.origin_name.split('(')[0].trim()} · {r.passenger_name}
+                          {r.passenger_name} · Desde {r.origin_name.split('(')[0].trim()}
                         </div>
                       </div>
                     </div>
@@ -786,8 +1283,8 @@ export function App() {
         </div>
       </main>
 
-      {/* MOBILE BOTTOM APP NAVIGATION BAR (Native iOS/Android Feel) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-zinc-950/95 backdrop-blur-xl border-t border-white/10 px-2 py-2 grid grid-cols-4 gap-1">
+      {/* MOBILE BOTTOM APP NAVIGATION */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-[600] bg-zinc-950/95 backdrop-blur-xl border-t border-white/10 px-2 py-2 grid grid-cols-4 gap-1">
         <button
           type="button"
           onClick={() => {
@@ -810,7 +1307,7 @@ export function App() {
           }`}
         >
           <RouteIcon className="w-4 h-4 mb-0.5" />
-          Rutas
+          Colectivos
         </button>
 
         <button
@@ -839,9 +1336,9 @@ export function App() {
         </button>
       </nav>
 
-      {/* MINIMAL FLOATING TOAST */}
+      {/* FLOATING TOAST */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 bg-white text-zinc-950 px-4 py-2.5 rounded-full shadow-2xl text-xs font-semibold tracking-tight">
+        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-[700] bg-white text-zinc-950 px-4 py-2.5 rounded-full shadow-2xl text-xs font-semibold tracking-tight">
           {toast}
         </div>
       )}

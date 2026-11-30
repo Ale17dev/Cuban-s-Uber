@@ -1,38 +1,175 @@
-import React from 'react';
-import { AlmendronRoute, HavanaPlace, Profile, Ride } from '../types/cubanUber';
-import { HAVANA_PLACES } from '../data/havanaData';
+import React, { useEffect, useMemo } from 'react';
+import {
+  MapContainer,
+  TileLayer,
+  Marker,
+  Polyline,
+  Popup,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet';
+import L from 'leaflet';
+import {
+  AlmendronRoute,
+  CubaPlace,
+  CubaProvinceMeta,
+  Profile,
+  Ride,
+} from '../types/cubanUber';
+import { CUBA_PLACES } from '../data/havanaData';
+import { Crosshair, Radio } from 'lucide-react';
 
-interface HavanaMapProps {
-  origin: HavanaPlace | null;
-  destination: HavanaPlace | null;
+interface CubaNationalMapProps {
+  selectedProvince: CubaProvinceMeta;
+  origin: CubaPlace | null;
+  destination: CubaPlace | null;
   drivers: Profile[];
   routes: AlmendronRoute[];
   selectedRouteId: string | null;
   activeRide: Ride | null;
   selectTarget: 'origin' | 'destination';
-  onSelectPlace: (place: HavanaPlace) => void;
+  onSelectPlace: (place: CubaPlace) => void;
+  onSelectCustomPoint: (lat: number, lng: number) => void;
   onToggleSelectTarget: (target: 'origin' | 'destination') => void;
-  fullBleed?: boolean;
+  myGpsCoords: { lat: number; lng: number } | null;
+  isSharingMyGps: boolean;
+  onToggleShareMyGps: () => void;
 }
 
-const MIN_LNG = -82.455;
-const MAX_LNG = -82.265;
-const MAX_LAT = 23.178;
-const MIN_LAT = 22.985;
+// Smooth camera controller when province, activeRide, or route changes
+const MapCameraController: React.FC<{
+  province: CubaProvinceMeta;
+  origin: CubaPlace | null;
+  destination: CubaPlace | null;
+  activeRide: Ride | null;
+}> = ({ province, origin, destination, activeRide }) => {
+  const map = useMap();
 
-const WIDTH = 1100;
-const HEIGHT = 720;
+  useEffect(() => {
+    if (activeRide) {
+      const bounds = L.latLngBounds([
+        [activeRide.origin_lat, activeRide.origin_lng],
+        [activeRide.dest_lat, activeRide.dest_lng],
+      ]);
+      if (activeRide.driver_live_lat && activeRide.driver_live_lng) {
+        bounds.extend([activeRide.driver_live_lat, activeRide.driver_live_lng]);
+      }
+      if (activeRide.passenger_live_lat && activeRide.passenger_live_lng) {
+        bounds.extend([activeRide.passenger_live_lat, activeRide.passenger_live_lng]);
+      }
+      map.flyToBounds(bounds.pad(0.28), { duration: 1.1, maxZoom: 15 });
+      return;
+    }
 
-function project(lat: number, lng: number): { x: number; y: number } {
-  const x = ((lng - MIN_LNG) / (MAX_LNG - MIN_LNG)) * WIDTH;
-  const y = ((MAX_LAT - lat) / (MAX_LAT - MIN_LAT)) * HEIGHT;
-  return {
-    x: Math.max(36, Math.min(WIDTH - 36, x)),
-    y: Math.max(36, Math.min(HEIGHT - 36, y)),
-  };
+    if (province.id === 'all-cuba') {
+      map.flyTo([province.centerLat, province.centerLng], province.zoom, { duration: 1.1 });
+      return;
+    }
+
+    if (origin && destination && origin.province === destination.province && origin.province === province.name) {
+      const bounds = L.latLngBounds([
+        [origin.lat, origin.lng],
+        [destination.lat, destination.lng],
+      ]);
+      map.flyToBounds(bounds.pad(0.32), { duration: 1.0, maxZoom: 14 });
+    } else {
+      map.flyTo([province.centerLat, province.centerLng], province.zoom, { duration: 1.1 });
+    }
+  }, [map, province, activeRide, origin, destination]);
+
+  return null;
+};
+
+// Map click handler to allow setting origin/destination anywhere in Cuba!
+const MapTapHandler: React.FC<{
+  disabled: boolean;
+  onTap: (lat: number, lng: number) => void;
+}> = ({ disabled, onTap }) => {
+  useMapEvents({
+    click(e) {
+      if (!disabled) {
+        onTap(e.latlng.lat, e.latlng.lng);
+      }
+    },
+  });
+  return null;
+};
+
+function createOriginIcon(label: string) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `
+      <div style="display:flex;align-items:center;gap:6px;transform:translate(-9px,-9px);">
+        <div style="width:18px;height:18px;border-radius:9999px;background:#10B981;border:3px solid #FFFFFF;box-shadow:0 0 0 6px rgba(16,185,129,0.25);"></div>
+        <div style="background:#FFFFFF;color:#09090B;font-weight:700;font-size:11px;padding:3px 9px;border-radius:9999px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,0.45);">${label}</div>
+      </div>
+    `,
+    iconSize: [20, 20],
+  });
 }
 
-export const HavanaMap: React.FC<HavanaMapProps> = ({
+function createDestinationIcon(label: string) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `
+      <div style="display:flex;align-items:center;gap:6px;transform:translate(-9px,-9px);">
+        <div style="width:17px;height:17px;border-radius:4px;background:#F43F5E;border:3px solid #FFFFFF;box-shadow:0 0 0 6px rgba(244,63,94,0.25);"></div>
+        <div style="background:#FFFFFF;color:#09090B;font-weight:700;font-size:11px;padding:3px 9px;border-radius:9999px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,0.45);">${label}</div>
+      </div>
+    `,
+    iconSize: [20, 20],
+  });
+}
+
+function createDriverPuckIcon(color: string, label: string, isLiveRideDriver = false) {
+  const size = isLiveRideDriver ? 30 : 22;
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `
+      <div style="position:relative;display:flex;align-items:center;justify-content:center;transform:translate(-${size / 2}px,-${size / 2}px);">
+        ${
+          isLiveRideDriver
+            ? `<span class="gps-pulse-ring" style="position:absolute;width:${size + 12}px;height:${size + 12}px;border-radius:9999px;background:rgba(16,185,129,0.45);"></span>`
+            : ''
+        }
+        <div style="width:${size}px;height:${size}px;border-radius:9999px;background:#18181B;border:2px solid ${
+      isLiveRideDriver ? '#10B981' : 'rgba(255,255,255,0.4)'
+    };display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,0.6);">
+          <div style="width:${isLiveRideDriver ? 11 : 8}px;height:${isLiveRideDriver ? 11 : 8}px;border-radius:9999px;background:${color};"></div>
+        </div>
+        ${
+          isLiveRideDriver
+            ? `<div style="position:absolute;top:-24px;background:#10B981;color:#09090B;font-weight:800;font-size:10px;padding:2px 7px;border-radius:9999px;white-space:nowrap;">🚘 ${label}</div>`
+            : ''
+        }
+      </div>
+    `,
+    iconSize: [size, size],
+  });
+}
+
+function createPassengerLiveGpsIcon(label: string) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `
+      <div style="position:relative;display:flex;align-items:center;justify-content:center;transform:translate(-14px,-14px);">
+        <span class="gps-pulse-ring" style="position:absolute;width:36px;height:36px;border-radius:9999px;background:rgba(56,189,248,0.45);"></span>
+        <div style="width:24px;height:24px;border-radius:9999px;background:#0284C7;border:3px solid #FFFFFF;box-shadow:0 4px 14px rgba(0,0,0,0.6);"></div>
+        <div style="position:absolute;top:-24px;background:#38BDF8;color:#09090B;font-weight:800;font-size:10px;padding:2px 7px;border-radius:9999px;white-space:nowrap;">📍 ${label}</div>
+      </div>
+    `,
+    iconSize: [28, 28],
+  });
+}
+
+const placeDotIcon = L.divIcon({
+  className: 'custom-div-icon',
+  html: `<div style="width:10px;height:10px;border-radius:9999px;background:#A1A1AA;border:2px solid #09090B;transform:translate(-5px,-5px);opacity:0.8;"></div>`,
+  iconSize: [10, 10],
+});
+
+export const HavanaMap: React.FC<CubaNationalMapProps> = ({
+  selectedProvince,
   origin,
   destination,
   drivers,
@@ -41,8 +178,11 @@ export const HavanaMap: React.FC<HavanaMapProps> = ({
   activeRide,
   selectTarget,
   onSelectPlace,
+  onSelectCustomPoint,
   onToggleSelectTarget,
-  fullBleed = false,
+  myGpsCoords,
+  isSharingMyGps,
+  onToggleShareMyGps,
 }) => {
   const effectiveOrigin = activeRide
     ? {
@@ -60,308 +200,233 @@ export const HavanaMap: React.FC<HavanaMapProps> = ({
       }
     : destination;
 
-  const originPt = effectiveOrigin ? project(effectiveOrigin.lat, effectiveOrigin.lng) : null;
-  const destPt = effectiveDest ? project(effectiveDest.lat, effectiveDest.lng) : null;
+  // Build smooth curved coordinates between origin & destination
+  const routeArcPositions = useMemo<[number, number][]>(() => {
+    if (!effectiveOrigin || !effectiveDest) return [];
+    const steps = 24;
+    const pts: [number, number][] = [];
+    const dLat = effectiveDest.lat - effectiveOrigin.lat;
+    const dLng = effectiveDest.lng - effectiveOrigin.lng;
+    const curveOffset = Math.min(0.18, Math.hypot(dLat, dLng) * 0.12);
 
-  const rideCurvePath =
-    originPt && destPt
-      ? (() => {
-          const dx = destPt.x - originPt.x;
-          const dy = destPt.y - originPt.y;
-          const dist = Math.hypot(dx, dy);
-          const arch = Math.min(65, dist * 0.22);
-          const midX = (originPt.x + destPt.x) / 2;
-          const midY = (originPt.y + destPt.y) / 2 - arch;
-          return `M ${originPt.x} ${originPt.y} Q ${midX} ${midY} ${destPt.x} ${destPt.y}`;
-        })()
-      : null;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const arc = Math.sin(Math.PI * t) * curveOffset;
+      pts.push([
+        effectiveOrigin.lat + dLat * t + arc,
+        effectiveOrigin.lng + dLng * t,
+      ]);
+    }
+    return pts;
+  }, [effectiveOrigin, effectiveDest]);
 
   return (
-    <div
-      className={`relative w-full h-full overflow-hidden bg-[#0A0E14] select-none ${
-        fullBleed ? '' : 'rounded-3xl border border-white/10 shadow-2xl'
-      }`}
-    >
-      {/* Floating Tap-Mode Pill on Map (Top Right) */}
-      {!activeRide && (
-        <div className="absolute top-20 right-4 lg:top-6 lg:right-6 z-20 flex items-center gap-1 bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-full p-1 shadow-xl">
-          <button
-            type="button"
-            onClick={() => onToggleSelectTarget('origin')}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-              selectTarget === 'origin'
-                ? 'bg-white text-zinc-950 shadow-sm font-semibold'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            Recogida
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleSelectTarget('destination')}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-              selectTarget === 'destination'
-                ? 'bg-white text-zinc-950 shadow-sm font-semibold'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <span className="w-2 h-2 bg-rose-500 rotate-45" />
-            Destino
-          </button>
-        </div>
-      )}
+    <div className="relative w-full h-full bg-[#09090B] select-none">
+      {/* Top-Right Floating Map Controls: Live GPS Share + Origin/Dest Tap Switcher */}
+      <div className="absolute top-16 right-3 lg:top-20 lg:right-6 z-[500] flex flex-col items-end gap-2 pointer-events-none">
+        {/* Live GPS Broadcast Toggle */}
+        <button
+          type="button"
+          onClick={onToggleShareMyGps}
+          className={`pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold backdrop-blur-xl border shadow-2xl transition cursor-pointer ${
+            isSharingMyGps
+              ? 'bg-sky-500 text-zinc-950 border-sky-300 font-bold'
+              : 'bg-zinc-950/88 text-zinc-200 border-white/12 hover:bg-zinc-900'
+          }`}
+        >
+          {isSharingMyGps ? (
+            <>
+              <Radio className="w-3.5 h-3.5 animate-pulse" />
+              Compartiendo GPS en vivo
+            </>
+          ) : (
+            <>
+              <Crosshair className="w-3.5 h-3.5 text-sky-400" />
+              Compartir mi ubicación GPS
+            </>
+          )}
+        </button>
 
-      {/* Sleek Minimal Vector Cartography */}
-      <svg
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="w-full h-full object-cover"
-        preserveAspectRatio="xMidYMid slice"
+        {/* Tap Mode Selector */}
+        {!activeRide && (
+          <div className="pointer-events-auto flex items-center gap-1 bg-zinc-950/88 backdrop-blur-xl border border-white/12 rounded-full p-1 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => onToggleSelectTarget('origin')}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+                selectTarget === 'origin'
+                  ? 'bg-white text-zinc-950 font-semibold'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Fijar salida
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleSelectTarget('destination')}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+                selectTarget === 'destination'
+                  ? 'bg-white text-zinc-950 font-semibold'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span className="w-2 h-2 bg-rose-500" />
+              Fijar destino
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Real Interactive Dark Map of ALL CUBA */}
+      <MapContainer
+        center={[selectedProvince.centerLat, selectedProvince.centerLng]}
+        zoom={selectedProvince.zoom}
+        zoomControl={false}
+        className="w-full h-full z-0"
       >
-        <defs>
-          <linearGradient id="oceanDark" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#07111C" />
-            <stop offset="100%" stopColor="#0B1826" />
-          </linearGradient>
-          <linearGradient id="landDark" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#13161C" />
-            <stop offset="100%" stopColor="#0E1015" />
-          </linearGradient>
-          <pattern id="subtleBlocks" width="44" height="44" patternUnits="userSpaceOnUse">
-            <path
-              d="M 44 0 L 0 0 0 44"
-              fill="none"
-              stroke="rgba(255,255,255,0.03)"
-              strokeWidth="1"
-            />
-          </pattern>
-          <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        {/* Straits of Florida */}
-        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#oceanDark)" />
-
-        {/* Havana Landmass & Harbour */}
-        <path
-          d="
-            M 0 245
-            L 115 224
-            L 226 188
-            L 312 176
-            L 328 218
-            L 342 174
-            L 446 138
-            L 544 130
-            L 564 148
-            L 552 188
-            L 592 216
-            L 642 198
-            L 626 156
-            L 588 125
-            L 690 95
-            L 880 64
-            L 1100 48
-            L 1100 720
-            L 0 720
-            Z
-          "
-          fill="url(#landDark)"
-          stroke="rgba(56, 189, 248, 0.16)"
-          strokeWidth="1.5"
+        {/* Sleek CartoDB Dark Matter street & highway tiles for all Cuba */}
+        <TileLayer
+          attribution='&copy; OpenStreetMap &copy; CARTO'
+          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
         />
 
-        {/* Urban Grid */}
-        <path
-          d="
-            M 0 245 L 115 224 L 226 188 L 312 176 L 328 218 L 342 174 L 446 138 L 544 130
-            L 564 148 L 552 188 L 592 216 L 642 198 L 626 156 L 588 125 L 690 95 L 880 64 L 1100 48
-            L 1100 720 L 0 720 Z
-          "
-          fill="url(#subtleBlocks)"
+        <MapCameraController
+          province={selectedProvince}
+          origin={origin}
+          destination={destination}
+          activeRide={activeRide}
         />
 
-        {/* Major Havana Avenues */}
-        <g stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" fill="none" strokeLinecap="round">
-          {/* Malecón */}
-          <path d="M 344 173 Q 446 132 544 130" stroke="rgba(250, 204, 21, 0.28)" strokeWidth="3" />
-          {/* Calle 23 / Ave 51 */}
-          <path d="M 85 355 Q 290 245 428 154 L 550 160" />
-          {/* Ave Rancho Boyeros */}
-          <path d="M 540 165 L 442 302 L 402 500 L 288 680" />
-          {/* Vía Blanca */}
-          <path d="M 434 300 Q 600 250 715 162 L 1020 75" />
-          {/* Río Almendares */}
-          <path d="M 328 216 Q 336 308 305 424" stroke="rgba(56, 189, 248, 0.16)" strokeWidth="3.5" />
-        </g>
+        <MapTapHandler
+          disabled={Boolean(activeRide)}
+          onTap={(lat, lng) => onSelectCustomPoint(lat, lng)}
+        />
 
-        {/* Subtle Neighborhood Labels */}
-        <g fill="rgba(255,255,255,0.2)" fontSize="10" fontWeight="600" letterSpacing="2.2">
-          <text x="150" y="255">MIRAMAR</text>
-          <text x="382" y="210">VEDADO</text>
-          <text x="492" y="192">CENTRO HABANA</text>
-          <text x="562" y="242">HABANA VIEJA</text>
-          <text x="860" y="114">ALAMAR</text>
-          <text x="422" y="356">PLAZA / CERRO</text>
-          <text x="330" y="635">BOYEROS · HAV</text>
-        </g>
-
-        {/* Fixed Shared Almendrón Routes (Only prominent when selected or browsing routes) */}
+        {/* Shared Urban & Interprovincial Routes */}
         {routes.map((route) => {
           const isSelected = selectedRouteId === route.id;
           if (!route.path_coords || route.path_coords.length < 2) return null;
-          const pts = route.path_coords
-            .map(([lat, lng]) => {
-              const p = project(lat, lng);
-              return `${p.x},${p.y}`;
-            })
-            .join(' ');
-
           return (
-            <polyline
+            <Polyline
               key={route.id}
-              points={pts}
-              fill="none"
-              stroke={route.color}
-              strokeOpacity={selectedRouteId ? (isSelected ? 0.95 : 0.12) : 0.22}
-              strokeWidth={isSelected ? 4.5 : 2}
-              strokeDasharray={isSelected ? 'none' : '5 6'}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              positions={route.path_coords}
+              pathOptions={{
+                color: route.color,
+                weight: isSelected ? 5 : 2.5,
+                opacity: selectedRouteId ? (isSelected ? 0.95 : 0.15) : 0.35,
+                dashArray: isSelected ? undefined : '6 6',
+              }}
             />
           );
         })}
 
-        {/* Active / Preview Trip Arc (Clean Uber-like glowing arc) */}
-        {rideCurvePath && !selectedRouteId && (
-          <g filter="url(#routeGlow)">
-            <path
-              d={rideCurvePath}
-              fill="none"
-              stroke="rgba(255,255,255,0.18)"
-              strokeWidth="7"
-              strokeLinecap="round"
+        {/* Active / Preview Trip Curve */}
+        {routeArcPositions.length > 1 && !selectedRouteId && (
+          <>
+            <Polyline
+              positions={routeArcPositions}
+              pathOptions={{
+                color: '#FFFFFF',
+                weight: 6,
+                opacity: 0.16,
+              }}
             />
-            <path
-              d={rideCurvePath}
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="3"
-              strokeDasharray="8 6"
-              strokeLinecap="round"
-              className="animate-route-dash"
+            <Polyline
+              positions={routeArcPositions}
+              pathOptions={{
+                color: '#FFFFFF',
+                weight: 3,
+                opacity: 0.95,
+                dashArray: '8 8',
+              }}
             />
-          </g>
+          </>
         )}
 
-        {/* Online Vehicles (Minimal modern map pucks) */}
-        {drivers
-          .filter((d) => d.is_online && d.role !== 'passenger')
-          .map((driver) => {
-            const pt = project(driver.lat, driver.lng);
+        {/* Nationwide Landmark Dots */}
+        {!activeRide &&
+          CUBA_PLACES.map((place) => {
+            if (place.id === origin?.id || place.id === destination?.id) return null;
             return (
-              <g key={driver.id} transform={`translate(${pt.x}, ${pt.y})`}>
-                <circle r="11" fill="#18181B" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
-                <circle r="4" fill={driver.avatar_color || '#10B981'} />
-              </g>
+              <Marker
+                key={place.id}
+                position={[place.lat, place.lng]}
+                icon={placeDotIcon}
+                eventHandlers={{
+                  click: () => onSelectPlace(place),
+                }}
+              >
+                <Popup>
+                  <div className="text-xs font-semibold text-zinc-900">
+                    {place.name} ({place.province})
+                  </div>
+                </Popup>
+              </Marker>
             );
           })}
 
-        {/* Interactive Havana Nodes */}
-        {HAVANA_PLACES.map((place) => {
-          const pt = project(place.lat, place.lng);
-          const isOrigin = origin?.id === place.id && !activeRide;
-          const isDest = destination?.id === place.id && !activeRide;
-          const highlighted = isOrigin || isDest;
-
-          return (
-            <g
-              key={place.id}
-              transform={`translate(${pt.x}, ${pt.y})`}
-              onClick={() => !activeRide && onSelectPlace(place)}
-              className={activeRide ? '' : 'cursor-pointer'}
+        {/* Online Drivers across all Cuban Provinces */}
+        {drivers
+          .filter((d) => d.is_online && d.role !== 'passenger')
+          .map((driver) => (
+            <Marker
+              key={driver.id}
+              position={[driver.lat, driver.lng]}
+              icon={createDriverPuckIcon(driver.avatar_color || '#10B981', driver.full_name, false)}
             >
-              {highlighted && (
-                <circle
-                  r="18"
-                  fill={isOrigin ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.22)'}
-                />
-              )}
+              <Popup>
+                <div className="text-xs space-y-0.5 text-zinc-900">
+                  <div className="font-bold">{driver.full_name}</div>
+                  <div>{driver.vehicle_model} · {driver.vehicle_plate}</div>
+                  <div className="text-zinc-600">{driver.municipality}, {driver.province || 'Cuba'}</div>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
 
-              {isDest ? (
-                <rect
-                  x="-5.5"
-                  y="-5.5"
-                  width="11"
-                  height="11"
-                  rx="2"
-                  fill="#F43F5E"
-                  stroke="#FFFFFF"
-                  strokeWidth="2"
-                />
-              ) : (
-                <circle
-                  r={highlighted ? 6.5 : 4}
-                  fill={isOrigin ? '#10B981' : '#A1A1AA'}
-                  stroke="#09090B"
-                  strokeWidth="2"
-                />
-              )}
-
-              {/* Clean Floating Pill Label for Selected or Popular Places */}
-              {(highlighted || place.popular) && (
-                <g transform="translate(10, -11)">
-                  <rect
-                    rx="6"
-                    width={place.shortName.length * 6.4 + 14}
-                    height="22"
-                    fill={highlighted ? '#FFFFFF' : 'rgba(24, 24, 27, 0.85)'}
-                    stroke={highlighted ? 'none' : 'rgba(255,255,255,0.1)'}
-                    strokeWidth="1"
-                  />
-                  <text
-                    x="7"
-                    y="14.5"
-                    fill={highlighted ? '#09090B' : '#E4E4E7'}
-                    fontSize="10.5"
-                    fontWeight={highlighted ? '700' : '500'}
-                  >
-                    {place.shortName}
-                  </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
-
-        {/* Active Ride Endpoints */}
-        {activeRide && originPt && (
-          <g transform={`translate(${originPt.x}, ${originPt.y})`}>
-            <circle r="16" fill="rgba(16, 185, 129, 0.25)" />
-            <circle r="6.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
-          </g>
+        {/* Origin & Destination Pins */}
+        {effectiveOrigin && (
+          <Marker
+            position={[effectiveOrigin.lat, effectiveOrigin.lng]}
+            icon={createOriginIcon(effectiveOrigin.shortName)}
+          />
         )}
-        {activeRide && destPt && (
-          <g transform={`translate(${destPt.x}, ${destPt.y})`}>
-            <circle r="16" fill="rgba(244, 63, 94, 0.25)" />
-            <rect
-              x="-6"
-              y="-6"
-              width="12"
-              height="12"
-              rx="2.5"
-              fill="#F43F5E"
-              stroke="#FFFFFF"
-              strokeWidth="2.5"
+        {effectiveDest && (
+          <Marker
+            position={[effectiveDest.lat, effectiveDest.lng]}
+            icon={createDestinationIcon(effectiveDest.shortName)}
+          />
+        )}
+
+        {/* Real-Time Live Driver GPS Telemetry Pin during Active Ride */}
+        {activeRide?.driver_live_lat && activeRide?.driver_live_lng && (
+          <Marker
+            position={[activeRide.driver_live_lat, activeRide.driver_live_lng]}
+            icon={createDriverPuckIcon(
+              '#10B981',
+              activeRide.driver_name?.split(' ')[0] || 'Conductor',
+              true
+            )}
+          />
+        )}
+
+        {/* Real-Time Live Passenger GPS Telemetry Pin */}
+        {activeRide?.passenger_live_lat && activeRide?.passenger_live_lng ? (
+          <Marker
+            position={[activeRide.passenger_live_lat, activeRide.passenger_live_lng]}
+            icon={createPassengerLiveGpsIcon(activeRide.passenger_name.split(' ')[0] || 'Pasajero')}
+          />
+        ) : (
+          isSharingMyGps &&
+          myGpsCoords && (
+            <Marker
+              position={[myGpsCoords.lat, myGpsCoords.lng]}
+              icon={createPassengerLiveGpsIcon('Mi GPS en vivo')}
             />
-          </g>
+          )
         )}
-      </svg>
+      </MapContainer>
     </div>
   );
 };
