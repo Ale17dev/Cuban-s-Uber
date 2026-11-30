@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlmendronRoute, PiqueraDeparture } from '../types/cubanUber';
-import { Check, Clock, MapPin, Users } from 'lucide-react';
+import { Check, Clock, Globe2, MapPin, Users } from 'lucide-react';
 import { VehicleIllustration } from './VehicleIllustration';
 
 interface AlmendronRoutesViewProps {
@@ -20,12 +20,21 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
   onReserveSeat,
   busy,
 }) => {
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'interprovincial' | 'urbana'>('all');
   const [seatsCount, setSeatsCount] = useState<number>(1);
   const [bookedId, setBookedId] = useState<string | null>(null);
 
-  const filteredDepartures = selectedRouteId
-    ? departures.filter((d) => d.route_id === selectedRouteId)
-    : departures;
+  const visibleRoutes = routes.filter((r) =>
+    scopeFilter === 'all' ? true : (r.route_scope || 'urbana') === scopeFilter
+  );
+
+  const visibleRouteIds = new Set(visibleRoutes.map((r) => r.id));
+
+  const filteredDepartures = departures.filter((d) => {
+    if (selectedRouteId) return d.route_id === selectedRouteId;
+    if (scopeFilter === 'all') return true;
+    return d.route_id ? visibleRouteIds.has(d.route_id) : true;
+  });
 
   const handleBook = async (dep: PiqueraDeparture) => {
     await onReserveSeat(dep, seatsCount);
@@ -34,13 +43,13 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Clean Header + Seat Counter */}
+    <div className="space-y-4">
+      {/* Header + Seat Counter */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-white tracking-tight">Rutas compartidas</h2>
+          <h2 className="text-lg font-bold text-white tracking-tight">Colectivos de Cuba</h2>
           <p className="text-xs text-zinc-400">
-            Separa tu asiento en almendrón de línea antes de llegar a la esquina.
+            Rutas urbanas e interprovinciales entre provincias
           </p>
         </div>
 
@@ -63,20 +72,34 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
         </div>
       </div>
 
-      {/* Horizontal Filterable Route Pills */}
+      {/* Scope Tabs: Todas / Interprovinciales / Urbanas */}
+      <div className="grid grid-cols-3 gap-1 bg-zinc-900 p-1 rounded-2xl border border-white/8">
+        {[
+          { id: 'all', label: 'Todas' },
+          { id: 'interprovincial', label: '🇨🇺 Nacionales' },
+          { id: 'urbana', label: 'Urbanas' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setScopeFilter(tab.id as 'all' | 'interprovincial' | 'urbana');
+              onSelectRoute(null);
+            }}
+            className={`py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+              scopeFilter === tab.id
+                ? 'bg-white text-zinc-950 shadow'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Horizontal Route Chips */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        <button
-          type="button"
-          onClick={() => onSelectRoute(null)}
-          className={`px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer border ${
-            selectedRouteId === null
-              ? 'bg-white text-zinc-950 border-white'
-              : 'bg-zinc-900/80 text-zinc-300 border-white/10 hover:border-white/25'
-          }`}
-        >
-          Todas las rutas
-        </button>
-        {routes.map((route) => {
+        {visibleRoutes.map((route) => {
           const active = selectedRouteId === route.id;
           return (
             <button
@@ -93,13 +116,13 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
                 className="w-2 h-2 rounded-full"
                 style={{ backgroundColor: route.color }}
               />
-              {route.code.replace('R-', '')} · {route.fare_cup} CUP
+              {route.code} · {route.fare_cup.toLocaleString('es-CU')} CUP
             </button>
           );
         })}
       </div>
 
-      {/* Selected Route Stops Preview */}
+      {/* Selected Route Stops */}
       {selectedRouteId && (
         <div className="rounded-3xl bg-zinc-900/80 border border-white/10 p-4 space-y-2.5">
           {(() => {
@@ -107,10 +130,13 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
             if (!r) return null;
             return (
               <>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white">{r.name}</span>
-                  <span className="text-xs font-semibold text-emerald-400">
-                    Cada ~{r.wait_minutes} min
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Globe2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    {r.name}
+                  </span>
+                  <span className="text-xs font-semibold text-emerald-400 shrink-0">
+                    ${r.fare_usd} USD / {r.fare_cup} CUP
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -129,10 +155,10 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
         </div>
       )}
 
-      {/* Live Boarding Cars */}
+      {/* Departures Boarding */}
       <div className="space-y-2.5">
         <span className="block text-xs font-semibold text-zinc-400 px-1">
-          Saliendo ahora desde piquera ({filteredDepartures.length})
+          Saliendo ahora ({filteredDepartures.length})
         </span>
 
         {filteredDepartures.map((dep) => {
@@ -162,7 +188,7 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
 
                 <div className="text-right shrink-0">
                   <div className="text-sm font-bold text-white">
-                    {dep.fare_cup * seatsCount} CUP
+                    {(dep.fare_cup * seatsCount).toLocaleString('es-CU')} CUP
                   </div>
                   <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
                     <Clock className="w-3 h-3" /> {dep.departing_in_min} min
@@ -175,8 +201,7 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
                 <span className="truncate">{dep.piquera_location}</span>
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-0.5">
-                {/* Clean Visual Seat Dots */}
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1">
                     {Array.from({ length: dep.total_seats }).map((_, idx) => {
@@ -192,7 +217,7 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
                     })}
                   </div>
                   <span className="text-xs text-zinc-400">
-                    {freeSeats} {freeSeats === 1 ? 'asiento libre' : 'libres'}
+                    {freeSeats} {freeSeats === 1 ? 'cupo libre' : 'libres'}
                   </span>
                 </div>
 

@@ -2,6 +2,7 @@ export type VehicleCategory = 'almendron' | 'motorina' | 'bicitaxi' | 'cocotaxi'
 export type CurrencyCode = 'CUP' | 'USD' | 'MLC';
 export type PaymentMethod = 'efectivo_cup' | 'transfermovil' | 'enzona' | 'efectivo_usd' | 'mlc';
 export type RideMode = 'directo' | 'almendron_cupo' | 'mensajeria';
+export type UserRoleMode = 'passenger' | 'driver';
 export type RideStatus =
   | 'searching'
   | 'negotiating'
@@ -32,6 +33,9 @@ export interface Profile {
   lat: number;
   lng: number;
   municipality: string;
+  province?: string;
+  heading?: number;
+  last_seen_at?: string;
 }
 
 export interface AlmendronRoute {
@@ -47,6 +51,8 @@ export interface AlmendronRoute {
   available_seats: number;
   wait_minutes: number;
   color: string;
+  province?: string;
+  route_scope?: 'urbana' | 'interprovincial';
   path_coords: [number, number][];
 }
 
@@ -76,6 +82,7 @@ export interface Ride {
   driver_name: string | null;
   driver_vehicle: string | null;
   driver_plate: string | null;
+  province?: string;
   ride_mode: RideMode;
   vehicle_category: VehicleCategory;
   route_id: string | null;
@@ -97,6 +104,13 @@ export interface Ride {
   notes: string | null;
   needs_ac: boolean;
   has_luggage: boolean;
+  passenger_live_lat?: number | null;
+  passenger_live_lng?: number | null;
+  driver_live_lat?: number | null;
+  driver_live_lng?: number | null;
+  passenger_sharing_gps?: boolean;
+  driver_sharing_gps?: boolean;
+  passenger_rating?: number | null;
   status: RideStatus;
   created_at: string;
   updated_at?: string;
@@ -121,13 +135,36 @@ export interface RideOffer {
   created_at: string;
 }
 
-export interface HavanaPlace {
+export interface RideMessage {
+  id: string;
+  ride_id: string;
+  sender_role: 'passenger' | 'driver';
+  sender_name: string;
+  body: string;
+  msg_type: 'text' | 'location_pin' | 'system';
+  lat?: number | null;
+  lng?: number | null;
+  created_at: string;
+}
+
+export interface CubaPlace {
   id: string;
   name: string;
   shortName: string;
   municipality: string;
+  province: string;
   lat: number;
   lng: number;
   landmarkTag: string;
   popular?: boolean;
+}
+
+export interface CubaProvinceMeta {
+  id: string;
+  name: string;
+  shortLabel: string;
+  centerLat: number;
+  centerLng: number;
+  zoom: number;
+  region: 'Occidente' | 'Centro' | 'Oriente' | 'Especial' | 'Nacional';
 }

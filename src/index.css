@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 @layer base {
   body {
@@ -32,6 +33,44 @@
   scrollbar-width: none;
 }
 
+/* Leaflet dark styling overrides */
+.leaflet-container {
+  background: #0a0e14 !important;
+  font-family: inherit;
+}
+
+.leaflet-control-attribution {
+  background: rgba(9, 9, 11, 0.65) !important;
+  color: rgba(161, 161, 170, 0.65) !important;
+  font-size: 9px !important;
+  backdrop-filter: blur(8px);
+  border-radius: 8px 0 0 0;
+  padding: 2px 6px !important;
+}
+.leaflet-control-attribution a {
+  color: rgba(212, 212, 216, 0.8) !important;
+}
+
+.custom-div-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+@keyframes pulse-halo {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.gps-pulse-ring {
+  animation: pulse-halo 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
 @keyframes car-float {
   0%, 100% {
     transform: translateY(0px);
@@ -43,14 +82,4 @@
 
 .animate-car-float {
   animation: car-float 3s ease-in-out infinite;
-}
-
-@keyframes route-dash {
-  to {
-    stroke-dashoffset: -28;
-  }
-}
-
-.animate-route-dash {
-  animation: route-dash 1.2s linear infinite;
 }
