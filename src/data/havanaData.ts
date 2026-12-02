@@ -12,18 +12,27 @@ export const EXCHANGE_RATES: Record<CurrencyCode, number> = {
   MLC: 270,
 };
 
-export function convertFromCup(amountCup: number, targetCurrency: CurrencyCode): number {
+export function convertFromCup(
+  amountCup: number,
+  targetCurrency: CurrencyCode,
+  rates: Record<CurrencyCode, number> = EXCHANGE_RATES
+): number {
   if (targetCurrency === 'CUP') {
     return Math.round(amountCup / 50) * 50;
   }
-  const raw = amountCup / EXCHANGE_RATES[targetCurrency];
+  const raw = amountCup / (rates[targetCurrency] || EXCHANGE_RATES[targetCurrency]);
   return Math.max(1, Math.round(raw * 2) / 2);
 }
 
-export function convertCurrency(amount: number, from: CurrencyCode, to: CurrencyCode): number {
+export function convertCurrency(
+  amount: number,
+  from: CurrencyCode,
+  to: CurrencyCode,
+  rates: Record<CurrencyCode, number> = EXCHANGE_RATES
+): number {
   if (from === to) return amount;
-  const inCup = amount * EXCHANGE_RATES[from];
-  return convertFromCup(inCup, to);
+  const inCup = amount * (rates[from] || EXCHANGE_RATES[from]);
+  return convertFromCup(inCup, to, rates);
 }
 
 export function formatCubanPrice(amount: number, currency: CurrencyCode): string {

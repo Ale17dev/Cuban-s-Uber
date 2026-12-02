@@ -1,7 +1,7 @@
 export type VehicleCategory = 'almendron' | 'motorina' | 'bicitaxi' | 'cocotaxi' | 'moderno';
 export type CurrencyCode = 'CUP' | 'USD' | 'MLC';
 export type PaymentMethod = 'efectivo_cup' | 'transfermovil' | 'enzona' | 'efectivo_usd' | 'mlc';
-export type RideMode = 'directo' | 'almendron_cupo' | 'mensajeria';
+export type RideMode = 'directo' | 'almendron_cupo' | 'mensajeria' | 'encomienda' | 'programado';
 export type UserRoleMode = 'passenger' | 'driver';
 export type RideStatus =
   | 'searching'
@@ -12,8 +12,18 @@ export type RideStatus =
   | 'completed'
   | 'cancelled';
 
+export interface ExchangeRatesRow {
+  id: number;
+  usd_cup: number;
+  eur_cup: number;
+  mlc_cup: number;
+  updated_at?: string;
+}
+
 export interface Profile {
   id: string;
+  auth_user_id?: string | null;
+  email?: string | null;
   full_name: string;
   nickname: string | null;
   phone: string;
@@ -30,6 +40,13 @@ export interface Profile {
   accepts_enzona: boolean;
   accepts_usd: boolean;
   is_online: boolean;
+  is_verified?: boolean;
+  license_number?: string | null;
+  vehicle_photo_url?: string | null;
+  transfermovil_card_cup?: string | null;
+  transfermovil_card_mlc?: string | null;
+  wallet_balance_cup?: number;
+  wallet_balance_usd?: number;
   lat: number;
   lng: number;
   municipality: string;
@@ -75,6 +92,7 @@ export interface PiqueraDeparture {
 
 export interface Ride {
   id: string;
+  share_token?: string | null;
   passenger_id: string | null;
   passenger_name: string;
   passenger_phone: string;
@@ -82,6 +100,7 @@ export interface Ride {
   driver_name: string | null;
   driver_vehicle: string | null;
   driver_plate: string | null;
+  driver_transfermovil_card?: string | null;
   province?: string;
   ride_mode: RideMode;
   vehicle_category: VehicleCategory;
@@ -104,6 +123,12 @@ export interface Ride {
   notes: string | null;
   needs_ac: boolean;
   has_luggage: boolean;
+  is_scheduled?: boolean;
+  scheduled_for?: string | null;
+  package_description?: string | null;
+  recipient_name?: string | null;
+  recipient_phone?: string | null;
+  route_geometry?: [number, number][] | null;
   passenger_live_lat?: number | null;
   passenger_live_lng?: number | null;
   driver_live_lat?: number | null;
