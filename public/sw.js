@@ -1,22 +1,33 @@
-const CACHE_NAME = 'labotera-cuba-v2';
-const TILE_CACHE = 'labotera-map-tiles-v1';
+const CACHE_NAME = 'labotera-cuba-v3';
+const TILE_CACHE = 'labotera-map-tiles-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './icon.svg']))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll([
+        './',
+        './index.html',
+        './icon.svg',
+        './geo/cuba-provinces.json',
+        './geo/cuba-municipalities.json',
+      ])
+    )
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== CACHE_NAME && k !== TILE_CACHE)
-          .map((k) => caches.delete(k))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== CACHE_NAME && k !== TILE_CACHE)
+            .map((k) => caches.delete(k))
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
@@ -47,16 +58,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with offline fallback for app shell
+  // Network-first with offline fallback for app shell + Cuba DPA GeoJSON
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+          }
           return res;
         })
-        .catch(() => caches.match(request))
+        .catch(() => caches.match(request).then((m) => m || Response.error()))
     );
   }
 });
