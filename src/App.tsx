@@ -55,7 +55,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('passenger_direct');
-  const [selectedProvince, setSelectedProvince] = useState<CubaProvinceMeta>(CUBA_PROVINCES[1]);
+  // Default to Full Cuba DPA Overview so all 15 provinces + Isla de la Juventud & 168 municipalities are immediately visible
+  const [selectedProvince, setSelectedProvince] = useState<CubaProvinceMeta>(CUBA_PROVINCES[0]);
 
   // Low-Data Cubacel Mode + PWA Install Prompt
   const [lowDataMode, setLowDataMode] = useState<boolean>(
@@ -493,36 +494,46 @@ export function App() {
     return () => clearInterval(timer);
   }, [isSimulatingDriverGps, activeRide]);
 
-  const handleSelectCustomPoint = (lat: number, lng: number) => {
-    let closestProv = 'Cuba';
-    let minDist = Infinity;
-    for (const p of CUBA_PROVINCES) {
-      if (p.id === 'all-cuba') continue;
-      const d = Math.hypot(p.centerLat - lat, p.centerLng - lng);
-      if (d < minDist) {
-        minDist = d;
-        closestProv = p.name;
+  const handleSelectCustomPoint = (
+    lat: number,
+    lng: number,
+    adminLabel?: { municipality: string; province: string }
+  ) => {
+    let closestProv = adminLabel?.province || 'Cuba';
+    if (!adminLabel) {
+      let minDist = Infinity;
+      for (const p of CUBA_PROVINCES) {
+        if (p.id === 'all-cuba') continue;
+        const d = Math.hypot(p.centerLat - lat, p.centerLng - lng);
+        if (d < minDist) {
+          minDist = d;
+          closestProv = p.name;
+        }
       }
     }
 
+    const muniName = adminLabel?.municipality || closestProv;
+    const displayLabel =
+      muniName !== closestProv ? `${muniName}, ${closestProv}` : closestProv;
+
     const customPlace: CubaPlace = {
       id: `custom-${lat.toFixed(4)}-${lng.toFixed(4)}`,
-      name: `Punto exacto (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-      shortName: `Pin en ${closestProv}`,
-      municipality: closestProv,
+      name: `${displayLabel} (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+      shortName: muniName,
+      municipality: muniName,
       province: closestProv,
       lat,
       lng,
-      landmarkTag: 'Seleccionado en mapa',
+      landmarkTag: 'DPA Cuba',
     };
 
     if (mapSelectTarget === 'origin') {
       setOrigin(customPlace);
       setMapSelectTarget('destination');
-      showToast(`Salida fijada en ${closestProv}`);
+      showToast(`Salida fijada en ${displayLabel}`);
     } else {
       setDestination(customPlace);
-      showToast(`Destino fijado en ${closestProv}`);
+      showToast(`Destino fijado en ${displayLabel}`);
     }
   };
 
@@ -1216,6 +1227,10 @@ export function App() {
           onSelectPlace={handleSelectPlaceFromMap}
           onSelectCustomPoint={handleSelectCustomPoint}
           onToggleSelectTarget={setMapSelectTarget}
+          onSelectProvinceByName={(provinceName) => {
+            const found = CUBA_PROVINCES.find((p) => p.name === provinceName);
+            if (found) handleSelectProvince(found);
+          }}
           myGpsCoords={myGpsCoords}
           isSharingMyGps={isSharingMyGps}
           onToggleShareMyGps={toggleShareMyGps}

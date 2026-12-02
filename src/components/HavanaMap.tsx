@@ -9,7 +9,7 @@ import {
   Ride,
 } from '../types/cubanUber';
 import { CUBA_PLACES } from '../data/havanaData';
-import { Crosshair, Layers, Plus, Minus, Radio } from 'lucide-react';
+import { Crosshair, Globe, Layers, Map as MapIcon, Minus, Plus, Radio } from 'lucide-react';
 
 interface CubaNationalMapProps {
   selectedProvince: CubaProvinceMeta;
@@ -23,12 +23,40 @@ interface CubaNationalMapProps {
   lowDataMode?: boolean;
   selectTarget: 'origin' | 'destination';
   onSelectPlace: (place: CubaPlace) => void;
-  onSelectCustomPoint: (lat: number, lng: number) => void;
+  onSelectCustomPoint: (lat: number, lng: number, adminLabel?: { municipality: string; province: string }) => void;
   onToggleSelectTarget: (target: 'origin' | 'destination') => void;
+  onSelectProvinceByName?: (provinceName: string) => void;
   myGpsCoords: { lat: number; lng: number } | null;
   isSharingMyGps: boolean;
   onToggleShareMyGps: () => void;
 }
+
+interface GeoFeatureProperties {
+  province: string;
+  municipality?: string;
+  code: string;
+  center: [number, number];
+}
+
+// Distinct harmonious palette for Cuba's 15 Provinces + Isla de la Juventud (DPA actual)
+const PROVINCE_PALETTE: Record<string, string> = {
+  'Pinar del Río': '#10B981',
+  Artemisa: '#14B8A6',
+  'La Habana': '#F43F5E',
+  Mayabeque: '#06B6D4',
+  Matanzas: '#3B82F6',
+  'Villa Clara': '#8B5CF6',
+  Cienfuegos: '#0EA5E9',
+  'Sancti Spíritus': '#F59E0B',
+  'Ciego de Ávila': '#EC4899',
+  Camagüey: '#A855F7',
+  'Las Tunas': '#22C55E',
+  Holguín: '#EAB308',
+  Granma: '#EF4444',
+  'Santiago de Cuba': '#F97316',
+  Guantánamo: '#06B6D4',
+  'Isla de la Juventud': '#6366F1',
+};
 
 function escapeHtml(text: string): string {
   return text
@@ -44,7 +72,7 @@ function createOriginIcon(label: string) {
     html: `
       <div style="display:flex;align-items:center;gap:6px;transform:translate(-9px,-9px);pointer-events:none;">
         <div style="width:18px;height:18px;border-radius:9999px;background:#10B981;border:3px solid #FFFFFF;box-shadow:0 0 0 6px rgba(16,185,129,0.28);"></div>
-        <div style="background:#FFFFFF;color:#09090B;font-weight:700;font-size:11px;padding:3px 9px;border-radius:9999px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,0.5);">${escapeHtml(
+        <div style="background:#FFFFFF;color:#09090B;font-weight:700;font-size:11px;padding:3px 9px;border-radius:9999px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,0.55);">${escapeHtml(
           label
         )}</div>
       </div>
@@ -59,7 +87,7 @@ function createDestinationIcon(label: string) {
     html: `
       <div style="display:flex;align-items:center;gap:6px;transform:translate(-9px,-9px);pointer-events:none;">
         <div style="width:17px;height:17px;border-radius:4px;background:#F43F5E;border:3px solid #FFFFFF;box-shadow:0 0 0 6px rgba(244,63,94,0.28);"></div>
-        <div style="background:#FFFFFF;color:#09090B;font-weight:700;font-size:11px;padding:3px 9px;border-radius:9999px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,0.5);">${escapeHtml(
+        <div style="background:#FFFFFF;color:#09090B;font-weight:700;font-size:11px;padding:3px 9px;border-radius:9999px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,0.55);">${escapeHtml(
           label
         )}</div>
       </div>
@@ -84,8 +112,8 @@ function createDriverPuckIcon(color: string, label: string, isLiveRideDriver = f
             : ''
         }
         <div style="width:${size}px;height:${size}px;border-radius:9999px;background:#18181B;border:2px solid ${
-      isLiveRideDriver ? '#10B981' : 'rgba(255,255,255,0.45)'
-    };display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,0.65);">
+      isLiveRideDriver ? '#10B981' : 'rgba(255,255,255,0.65)'
+    };display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,0.75);">
           <div style="width:${isLiveRideDriver ? 11 : 8}px;height:${
       isLiveRideDriver ? 11 : 8
     }px;border-radius:9999px;background:${color};"></div>
@@ -119,56 +147,58 @@ function createPassengerLiveGpsIcon(label: string) {
   });
 }
 
+function createProvinceLabelIcon(name: string, isSelected: boolean) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `
+      <div style="transform:translate(-50%,-50%);pointer-events:none;text-align:center;">
+        <span style="
+          display:inline-block;
+          padding:2px 7px;
+          border-radius:9999px;
+          font-size:${isSelected ? '11px' : '9.5px'};
+          font-weight:800;
+          letter-spacing:0.03em;
+          text-transform:uppercase;
+          color:${isSelected ? '#09090B' : '#F4F4F5'};
+          background:${isSelected ? '#34D399' : 'rgba(9, 9, 11, 0.72)'};
+          border:1px solid ${isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.22)'};
+          box-shadow:0 3px 10px rgba(0,0,0,0.55);
+          white-space:nowrap;
+        ">${escapeHtml(name)}</span>
+      </div>
+    `,
+    iconSize: [0, 0],
+  });
+}
+
+function createMunicipalityLabelIcon(name: string) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `
+      <div style="transform:translate(-50%,-50%);pointer-events:none;text-align:center;">
+        <span style="
+          display:inline-block;
+          padding:1px 5px;
+          border-radius:6px;
+          font-size:9.5px;
+          font-weight:600;
+          color:#E4E4E7;
+          background:rgba(9, 9, 11, 0.58);
+          text-shadow:0 1px 3px rgba(0,0,0,0.95);
+          white-space:nowrap;
+        ">${escapeHtml(name)}</span>
+      </div>
+    `,
+    iconSize: [0, 0],
+  });
+}
+
 const placeDotIcon = L.divIcon({
   className: 'custom-div-icon',
-  html: `<div style="width:11px;height:11px;border-radius:9999px;background:#E4E4E7;border:2px solid #09090B;transform:translate(-5.5px,-5.5px);opacity:0.85;box-shadow:0 2px 6px rgba(0,0,0,0.5);"></div>`,
-  iconSize: [11, 11],
+  html: `<div style="width:10px;height:10px;border-radius:9999px;background:#FFFFFF;border:2px solid #09090B;transform:translate(-5px,-5px);opacity:0.9;box-shadow:0 2px 6px rgba(0,0,0,0.6);"></div>`,
+  iconSize: [10, 10],
 });
-
-// Accurate simplified GeoJSON polygon of Cuba + Isla de la Juventud so even if external map tiles are blocked or slow, Cuba's island silhouette is ALWAYS visible!
-const CUBA_ISLAND_OUTLINE: [number, number][] = [
-  [21.86, -84.95],
-  [22.08, -84.45],
-  [22.45, -84.28],
-  [22.88, -83.62],
-  [23.02, -82.95],
-  [23.14, -82.38],
-  [23.17, -81.82],
-  [23.19, -81.18],
-  [23.05, -80.45],
-  [22.68, -79.42],
-  [22.52, -78.40],
-  [22.15, -77.78],
-  [21.55, -77.08],
-  [21.22, -76.25],
-  [21.12, -75.75],
-  [20.68, -74.92],
-  [20.22, -74.14],
-  [19.98, -74.95],
-  [19.95, -75.85],
-  [19.84, -77.72],
-  [20.72, -77.02],
-  [20.68, -78.25],
-  [21.28, -78.95],
-  [21.62, -79.98],
-  [22.08, -80.48],
-  [22.12, -81.15],
-  [22.35, -81.85],
-  [22.68, -82.45],
-  [22.62, -83.18],
-  [22.18, -83.92],
-  [21.78, -84.55],
-  [21.86, -84.95],
-];
-
-const ISLA_JUVENTUD_OUTLINE: [number, number][] = [
-  [21.94, -82.98],
-  [21.92, -82.68],
-  [21.62, -82.58],
-  [21.45, -82.95],
-  [21.65, -83.18],
-  [21.94, -82.98],
-];
 
 export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   selectedProvince,
@@ -184,6 +214,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   onSelectPlace,
   onSelectCustomPoint,
   onToggleSelectTarget,
+  onSelectProvinceByName,
   myGpsCoords,
   isSharingMyGps,
   onToggleShareMyGps,
@@ -191,19 +222,49 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const dpaLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const dpaLabelsGroupRef = useRef<L.LayerGroup | null>(null);
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
 
-  const [mapStyle, setMapStyle] = useState<'dark' | 'streets'>('dark');
+  const [provincesGeo, setProvincesGeo] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [municipalitiesGeo, setMunicipalitiesGeo] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [showDpaBoundaries, setShowDpaBoundaries] = useState<boolean>(true);
+  const [showStreetTiles, setShowStreetTiles] = useState<boolean>(true);
+  const [tileStyle, setTileStyle] = useState<'dark' | 'streets'>('dark');
+  const [currentZoom, setCurrentZoom] = useState<number>(selectedProvince.zoom);
+  const [hoveredAdmin, setHoveredAdmin] = useState<{
+    municipality?: string;
+    province: string;
+    code?: string;
+  } | null>(null);
 
-  // Keep latest callbacks in refs so Leaflet event listeners never go stale
+  // Refs for latest callbacks inside Leaflet listeners
   const tapCallbackRef = useRef(onSelectCustomPoint);
   tapCallbackRef.current = onSelectCustomPoint;
 
   const placeCallbackRef = useRef(onSelectPlace);
   placeCallbackRef.current = onSelectPlace;
 
+  const selectProvRef = useRef(onSelectProvinceByName);
+  selectProvRef.current = onSelectProvinceByName;
+
   const activeRideRef = useRef(activeRide);
   activeRideRef.current = activeRide;
+
+  // Load Official DPA GeoJSON (15 Provinces + Isla de la Juventud & all 168 Municipalities) from same-origin ./geo/
+  useEffect(() => {
+    Promise.all([
+      fetch('./geo/cuba-provinces.json').then((r) => (r.ok ? r.json() : null)),
+      fetch('./geo/cuba-municipalities.json').then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([provJson, muniJson]) => {
+        if (provJson) setProvincesGeo(provJson);
+        if (muniJson) setMunicipalitiesGeo(muniJson);
+      })
+      .catch((err) => {
+        console.error('Error loading Cuba DPA GeoJSON:', err);
+      });
+  }, []);
 
   const effectiveOrigin = useMemo(
     () =>
@@ -229,42 +290,35 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     [activeRide, destination]
   );
 
-  // Initialize Leaflet Map imperatively once (ultra-stable with React 19 & StrictMode)
+  // Initialize Leaflet Map + ResizeObserver so container dimensions are NEVER 0px!
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
 
-    const map = L.map(containerRef.current, {
+    const canvasRenderer = L.canvas({ padding: 0.5 });
+
+    const map = L.map(el, {
       center: [selectedProvince.centerLat, selectedProvince.centerLng],
       zoom: selectedProvince.zoom,
+      minZoom: 6,
+      maxZoom: 19,
       zoomControl: false,
       attributionControl: true,
+      renderer: canvasRenderer,
     });
 
-    // Built-in vector base outline of Cuba so the island is always visible immediately
-    L.polygon(CUBA_ISLAND_OUTLINE, {
-      color: 'rgba(56, 189, 248, 0.25)',
-      weight: 1.5,
-      fillColor: '#141820',
-      fillOpacity: 0.55,
-      interactive: false,
-    }).addTo(map);
+    const tiles = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      {
+        attribution: '&copy; OpenStreetMap &copy; ONEI DPA Cuba',
+        subdomains: 'abcd',
+        maxZoom: 19,
+      }
+    );
+    if (!lowDataMode && showStreetTiles) {
+      tiles.addTo(map);
+    }
 
-    L.polygon(ISLA_JUVENTUD_OUTLINE, {
-      color: 'rgba(56, 189, 248, 0.25)',
-      weight: 1.5,
-      fillColor: '#141820',
-      fillOpacity: 0.55,
-      interactive: false,
-    }).addTo(map);
-
-    const tileUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-    const tiles = L.tileLayer(tileUrl, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 19,
-    }).addTo(map);
-
-    // Automatic fallback to standard OpenStreetMap tiles if Carto CDN ever fails in user's network
     let tileErrors = 0;
     tiles.on('tileerror', () => {
       tileErrors += 1;
@@ -273,7 +327,13 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       }
     });
 
+    const dpaLayerGroup = L.layerGroup().addTo(map);
+    const dpaLabelsGroup = L.layerGroup().addTo(map);
     const overlayGroup = L.layerGroup().addTo(map);
+
+    map.on('zoomend', () => {
+      setCurrentZoom(map.getZoom());
+    });
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (!activeRideRef.current) {
@@ -283,74 +343,261 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
 
     mapRef.current = map;
     tileLayerRef.current = tiles;
+    dpaLayerGroupRef.current = dpaLayerGroup;
+    dpaLabelsGroupRef.current = dpaLabelsGroup;
     overlayGroupRef.current = overlayGroup;
 
-    // Ensure proper tile sizing after layout paint
-    const resizeTimer = setTimeout(() => {
-      map.invalidateSize();
-    }, 200);
+    // Guarantee Leaflet recalculates dimensions whenever mobile/desktop layout settles
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(el);
+
+    const t1 = setTimeout(() => map.invalidateSize(), 120);
+    const t2 = setTimeout(() => map.invalidateSize(), 500);
 
     return () => {
-      clearTimeout(resizeTimer);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
+      dpaLayerGroupRef.current = null;
+      dpaLabelsGroupRef.current = null;
       overlayGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch between Dark, Clear Street, or Low-Data Vector-Only mode (0 MB tile downloads for Cubacel!)
+  // Toggle Street Tiles & Style
   useEffect(() => {
     const map = mapRef.current;
     const tiles = tileLayerRef.current;
     if (!map || !tiles) return;
 
-    if (lowDataMode) {
+    if (lowDataMode || !showStreetTiles) {
       if (map.hasLayer(tiles)) map.removeLayer(tiles);
       return;
     }
 
     if (!map.hasLayer(tiles)) tiles.addTo(map);
-    if (mapStyle === 'dark') {
+    tiles.bringToBack();
+    if (tileStyle === 'dark') {
       tiles.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
     } else {
       tiles.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
     }
-  }, [mapStyle, lowDataMode]);
+  }, [lowDataMode, showStreetTiles, tileStyle]);
+
+  // Render Official Cuban Political-Administrative Division (15 Provinces + Isla de la Juventud & 168 Municipalities)
+  useEffect(() => {
+    const dpaGroup = dpaLayerGroupRef.current;
+    if (!dpaGroup) return;
+    dpaGroup.clearLayers();
+
+    if (!showDpaBoundaries) return;
+
+    const isAllCuba = selectedProvince.id === 'all-cuba';
+    const tilesHidden = lowDataMode || !showStreetTiles;
+
+    // 1. 168 MUNICIPALITIES LAYER (Interactive: hover shows Municipality + Province, click sets exact pickup/destination!)
+    if (municipalitiesGeo) {
+      L.geoJSON(municipalitiesGeo, {
+        style: (feature) => {
+          const props = (feature?.properties || {}) as GeoFeatureProperties;
+          const provColor = PROVINCE_PALETTE[props.province] || '#38BDF8';
+          const inSelectedProv = !isAllCuba && props.province === selectedProvince.name;
+
+          return {
+            color: inSelectedProv
+              ? '#FFFFFF'
+              : tilesHidden
+              ? 'rgba(228, 228, 231, 0.42)'
+              : 'rgba(255, 255, 255, 0.28)',
+            weight: inSelectedProv ? 1.4 : currentZoom >= 9 ? 1.0 : 0.65,
+            dashArray: currentZoom >= 9 ? '3 3' : undefined,
+            fillColor: provColor,
+            fillOpacity: tilesHidden
+              ? inSelectedProv
+                ? 0.48
+                : 0.34
+              : inSelectedProv
+              ? 0.24
+              : 0.14,
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const props = (feature.properties || {}) as GeoFeatureProperties;
+          const pathLayer = layer as L.Path;
+
+          layer.on('mouseover', () => {
+            setHoveredAdmin({
+              municipality: props.municipality,
+              province: props.province,
+              code: props.code,
+            });
+            pathLayer.setStyle({
+              weight: 2.2,
+              color: '#34D399',
+              fillOpacity: 0.45,
+            });
+          });
+
+          layer.on('mouseout', () => {
+            setHoveredAdmin((prev) => (prev?.code === props.code ? null : prev));
+            const inSelectedProv =
+              selectedProvince.id !== 'all-cuba' && props.province === selectedProvince.name;
+            pathLayer.setStyle({
+              weight: inSelectedProv ? 1.4 : currentZoom >= 9 ? 1.0 : 0.65,
+              color: inSelectedProv
+                ? '#FFFFFF'
+                : tilesHidden
+                ? 'rgba(228, 228, 231, 0.42)'
+                : 'rgba(255, 255, 255, 0.28)',
+              fillOpacity: tilesHidden
+                ? inSelectedProv
+                  ? 0.48
+                  : 0.34
+                : inSelectedProv
+                ? 0.24
+                : 0.14,
+            });
+          });
+
+          layer.on('click', (ev: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(ev);
+            if (!activeRideRef.current) {
+              tapCallbackRef.current(ev.latlng.lat, ev.latlng.lng, {
+                municipality: props.municipality || props.province,
+                province: props.province,
+              });
+            }
+          });
+        },
+      }).addTo(dpaGroup);
+    }
+
+    // 2. 15 PROVINCES + ISLA DE LA JUVENTUD OUTER BORDERS (Crisp bold provincial boundaries)
+    if (provincesGeo) {
+      L.geoJSON(provincesGeo, {
+        interactive: false,
+        style: (feature) => {
+          const props = (feature?.properties || {}) as GeoFeatureProperties;
+          const provColor = PROVINCE_PALETTE[props.province] || '#10B981';
+          const isSelected = !isAllCuba && props.province === selectedProvince.name;
+
+          return {
+            color: isSelected ? '#34D399' : provColor,
+            weight: isSelected ? 3.2 : 2.1,
+            opacity: isSelected ? 1 : 0.9,
+            fill: !municipalitiesGeo,
+            fillColor: provColor,
+            fillOpacity: !municipalitiesGeo ? 0.28 : 0,
+          };
+        },
+      }).addTo(dpaGroup);
+    }
+  }, [
+    provincesGeo,
+    municipalitiesGeo,
+    showDpaBoundaries,
+    selectedProvince,
+    lowDataMode,
+    showStreetTiles,
+    currentZoom,
+  ]);
+
+  // Render Province & Municipality Labels Dynamically Based on Zoom Level
+  useEffect(() => {
+    const labelGroup = dpaLabelsGroupRef.current;
+    if (!labelGroup) return;
+    labelGroup.clearLayers();
+
+    if (!showDpaBoundaries) return;
+
+    // Show Province Names when viewing Cuba / regional zoom (<= 10)
+    if (provincesGeo && currentZoom <= 10) {
+      provincesGeo.features.forEach((feat) => {
+        const props = (feat.properties || {}) as GeoFeatureProperties;
+        if (!Array.isArray(props.center)) return;
+        const isSelected =
+          selectedProvince.id !== 'all-cuba' && props.province === selectedProvince.name;
+        const marker = L.marker([props.center[0], props.center[1]], {
+          icon: createProvinceLabelIcon(props.province, isSelected),
+          interactive: true,
+        });
+        marker.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          if (selectProvRef.current) {
+            selectProvRef.current(props.province);
+          }
+        });
+        marker.addTo(labelGroup);
+      });
+    }
+
+    // Show Municipality Names when zoomed into a Province (>= 9)
+    if (municipalitiesGeo && currentZoom >= 9) {
+      municipalitiesGeo.features.forEach((feat) => {
+        const props = (feat.properties || {}) as GeoFeatureProperties;
+        if (!Array.isArray(props.center) || !props.municipality) return;
+
+        // At zoom 9-10 only label municipalities of the selected province (or all if zoomed >= 11)
+        if (
+          currentZoom < 11 &&
+          selectedProvince.id !== 'all-cuba' &&
+          props.province !== selectedProvince.name
+        ) {
+          return;
+        }
+
+        L.marker([props.center[0], props.center[1]], {
+          icon: createMunicipalityLabelIcon(props.municipality),
+          interactive: false,
+        }).addTo(labelGroup);
+      });
+    }
+  }, [provincesGeo, municipalitiesGeo, showDpaBoundaries, currentZoom, selectedProvince]);
 
   // Smoothly fly camera when province changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     map.flyTo([selectedProvince.centerLat, selectedProvince.centerLng], selectedProvince.zoom, {
-      duration: 1.0,
+      duration: 0.95,
     });
   }, [selectedProvince]);
 
-  // Fit bounds when an active ride starts or endpoints change within same province
+  // Fit bounds when an active ride starts
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !activeRide) return;
 
-    if (activeRide) {
-      const oLat = Number(activeRide.origin_lat);
-      const oLng = Number(activeRide.origin_lng);
-      const dLat = Number(activeRide.dest_lat);
-      const dLng = Number(activeRide.dest_lng);
-      if (Number.isFinite(oLat) && Number.isFinite(oLng) && Number.isFinite(dLat) && Number.isFinite(dLng)) {
-        const bounds = L.latLngBounds([
-          [oLat, oLng],
-          [dLat, dLng],
-        ]);
-        if (activeRide.driver_live_lat && activeRide.driver_live_lng) {
-          bounds.extend([Number(activeRide.driver_live_lat), Number(activeRide.driver_live_lng)]);
-        }
-        if (activeRide.passenger_live_lat && activeRide.passenger_live_lng) {
-          bounds.extend([Number(activeRide.passenger_live_lat), Number(activeRide.passenger_live_lng)]);
-        }
-        map.flyToBounds(bounds.pad(0.28), { duration: 0.9, maxZoom: 15 });
+    const oLat = Number(activeRide.origin_lat);
+    const oLng = Number(activeRide.origin_lng);
+    const dLat = Number(activeRide.dest_lat);
+    const dLng = Number(activeRide.dest_lng);
+    if (
+      Number.isFinite(oLat) &&
+      Number.isFinite(oLng) &&
+      Number.isFinite(dLat) &&
+      Number.isFinite(dLng)
+    ) {
+      const bounds = L.latLngBounds([
+        [oLat, oLng],
+        [dLat, dLng],
+      ]);
+      if (activeRide.driver_live_lat && activeRide.driver_live_lng) {
+        bounds.extend([Number(activeRide.driver_live_lat), Number(activeRide.driver_live_lng)]);
       }
+      if (activeRide.passenger_live_lat && activeRide.passenger_live_lng) {
+        bounds.extend([
+          Number(activeRide.passenger_live_lat),
+          Number(activeRide.passenger_live_lng),
+        ]);
+      }
+      map.flyToBounds(bounds.pad(0.28), { duration: 0.9, maxZoom: 15 });
     }
   }, [activeRide?.id, activeRide?.status]);
 
@@ -360,19 +607,19 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     if (!group) return;
     group.clearLayers();
 
-    // 1. Fixed Collective Routes (Urban & Interprovincial)
+    // 1. Fixed Collective Routes
     routes.forEach((route) => {
       if (!Array.isArray(route.path_coords) || route.path_coords.length < 2) return;
       const isSelected = selectedRouteId === route.id;
       L.polyline(route.path_coords, {
         color: route.color || '#10B981',
         weight: isSelected ? 5 : 2.5,
-        opacity: selectedRouteId ? (isSelected ? 0.95 : 0.15) : 0.35,
+        opacity: selectedRouteId ? (isSelected ? 0.95 : 0.2) : 0.45,
         dashArray: isSelected ? undefined : '6 6',
       }).addTo(group);
     });
 
-    // 2. Exact Street Geometry (OSRM) or Curved Trip Arc between Origin & Destination
+    // 2. Exact Street Geometry (OSRM) or Curved Trip Arc
     if (
       effectiveOrigin &&
       effectiveDest &&
@@ -406,15 +653,15 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       }
 
       L.polyline(linePts, {
-        color: mapStyle === 'dark' || lowDataMode ? '#FFFFFF' : '#09090B',
+        color: '#09090B',
         weight: 7,
-        opacity: 0.18,
+        opacity: 0.55,
       }).addTo(group);
 
       L.polyline(linePts, {
-        color: mapStyle === 'dark' || lowDataMode ? '#10B981' : '#E11D48',
-        weight: 3.5,
-        opacity: 0.95,
+        color: '#34D399',
+        weight: 3.8,
+        opacity: 1,
         dashArray: roadPath ? undefined : '8 8',
       }).addTo(group);
     }
@@ -424,7 +671,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       CUBA_PLACES.forEach((place) => {
         if (place.id === origin?.id || place.id === destination?.id) return;
         const m = L.marker([place.lat, place.lng], { icon: placeDotIcon });
-        m.bindTooltip(`${place.shortName} (${place.province})`, {
+        m.bindTooltip(`${place.shortName} (${place.municipality}, ${place.province})`, {
           direction: 'top',
           offset: [0, -6],
         });
@@ -457,9 +704,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
             ${escapeHtml(driver.vehicle_model || 'Vehículo')} · ${escapeHtml(
             driver.vehicle_plate || ''
           )}<br/>
-            <span style="color:#52525B;">${escapeHtml(driver.municipality || '')}, ${escapeHtml(
-            driver.province || 'Cuba'
-          )}</span>
+            <span style="color:#52525B;">${escapeHtml(driver.municipality || '')}</span>
           </div>`
         );
         m.addTo(group);
@@ -473,12 +718,14 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     ) {
       L.marker([effectiveOrigin.lat, effectiveOrigin.lng], {
         icon: createOriginIcon(effectiveOrigin.shortName),
+        zIndexOffset: 700,
       }).addTo(group);
     }
 
     if (effectiveDest && Number.isFinite(effectiveDest.lat) && Number.isFinite(effectiveDest.lng)) {
       L.marker([effectiveDest.lat, effectiveDest.lng], {
         icon: createDestinationIcon(effectiveDest.shortName),
+        zIndexOffset: 700,
       }).addTo(group);
     }
 
@@ -527,13 +774,36 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     drivers,
     isSharingMyGps,
     myGpsCoords,
-    mapStyle,
     realRoadGeometry,
-    lowDataMode,
   ]);
 
   return (
-    <div className="relative w-full h-full bg-[#09090B] select-none">
+    <div
+      className="relative w-full h-full select-none overflow-hidden"
+      style={{
+        background: 'radial-gradient(circle at 50% 45%, #0F2336 0%, #07121E 70%, #050B14 100%)',
+      }}
+    >
+      {/* Live Hovered Municipality & Province DPA Badge (Bottom-Right / Top-Center) */}
+      <div className="absolute bottom-4 right-3 lg:bottom-6 lg:right-6 z-[500] pointer-events-none flex flex-col items-end gap-1.5">
+        {hoveredAdmin ? (
+          <div className="bg-zinc-950/92 backdrop-blur-xl border border-emerald-400/40 rounded-2xl px-3.5 py-2 shadow-2xl text-right">
+            <div className="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">
+              División Político-Administrativa (DPA {hoveredAdmin.code})
+            </div>
+            <div className="text-xs font-bold text-white">
+              Municipio {hoveredAdmin.municipality} ·{' '}
+              <span className="text-zinc-300">{hoveredAdmin.province}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="hidden sm:flex items-center gap-2 bg-zinc-950/85 backdrop-blur-xl border border-white/12 rounded-full px-3 py-1.5 shadow-xl text-[11px] text-zinc-300">
+            <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
+            <span>DPA Oficial Cuba: 15 Provincias · 168 Municipios</span>
+          </div>
+        )}
+      </div>
+
       {/* Top-Right Floating Map Controls */}
       <div className="absolute top-16 right-3 lg:top-20 lg:right-6 z-[500] flex flex-col items-end gap-2 pointer-events-none">
         {/* Live GPS Broadcast Toggle */}
@@ -589,12 +859,53 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
           </div>
         )}
 
-        {/* Zoom & Map Layer Controls */}
-        <div className="hidden sm:flex pointer-events-auto flex-col bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-2xl overflow-hidden shadow-2xl">
+        {/* DPA & Street Layer Toggle Pills */}
+        <div className="pointer-events-auto flex items-center gap-1 bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-full p-1 shadow-2xl">
+          <button
+            type="button"
+            onClick={() => setShowDpaBoundaries((v) => !v)}
+            title="Mostrar/ocultar división por Provincias y Municipios"
+            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+              showDpaBoundaries
+                ? 'bg-emerald-400 text-zinc-950 font-bold'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            Provincias / Municipios
+          </button>
+          {!lowDataMode && (
+            <button
+              type="button"
+              onClick={() => setShowStreetTiles((v) => !v)}
+              title="Mostrar/ocultar capa de calles"
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                showStreetTiles
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Calles
+            </button>
+          )}
+        </div>
+
+        {/* Zoom, Full Cuba Overview & Tile Theme Controls */}
+        <div className="pointer-events-auto flex flex-col bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-2xl overflow-hidden shadow-2xl">
+          <button
+            type="button"
+            onClick={() => {
+              if (selectProvRef.current) selectProvRef.current('Toda Cuba');
+              else mapRef.current?.flyTo([21.65, -79.45], 7, { duration: 0.9 });
+            }}
+            title="Ver mapa completo de Cuba (15 provincias + Isla de la Juventud)"
+            className="p-2.5 text-emerald-400 hover:text-emerald-300 hover:bg-zinc-800 transition cursor-pointer border-b border-white/8"
+          >
+            <Globe className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn()}
-            title="Acercar"
+            title="Acercar a municipios y calles"
             className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer border-b border-white/8"
           >
             <Plus className="w-4 h-4" />
@@ -602,24 +913,30 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
           <button
             type="button"
             onClick={() => mapRef.current?.zoomOut()}
-            title="Alejar"
+            title="Alejar a provincias"
             className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer border-b border-white/8"
           >
             <Minus className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => setMapStyle((s) => (s === 'dark' ? 'streets' : 'dark'))}
-            title="Cambiar estilo de mapa (Oscuro / Calles claras)"
-            className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
-          >
-            <Layers className="w-4 h-4" />
-          </button>
+          {!lowDataMode && showStreetTiles && (
+            <button
+              type="button"
+              onClick={() => setTileStyle((s) => (s === 'dark' ? 'streets' : 'dark'))}
+              title="Cambiar tema de calles (Oscuro / Claro)"
+              className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+            >
+              <Layers className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Imperative Leaflet Container */}
-      <div ref={containerRef} className="w-full h-full z-0" />
+      {/* Imperative Leaflet Container with Explicit Full Dimensions */}
+      <div
+        ref={containerRef}
+        className="w-full h-full z-0"
+        style={{ minHeight: '360px', width: '100%', height: '100%' }}
+      />
     </div>
   );
 };
