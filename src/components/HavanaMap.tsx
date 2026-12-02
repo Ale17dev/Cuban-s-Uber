@@ -20,6 +20,7 @@ interface CubaNationalMapProps {
   selectedRouteId: string | null;
   activeRide: Ride | null;
   realRoadGeometry?: [number, number][] | null;
+  alternativeGeometries?: [number, number][][];
   lowDataMode?: boolean;
   selectTarget: 'origin' | 'destination';
   onSelectPlace: (place: CubaPlace) => void;
@@ -209,6 +210,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   selectedRouteId,
   activeRide,
   realRoadGeometry = null,
+  alternativeGeometries = [],
   lowDataMode = false,
   selectTarget,
   onSelectPlace,
@@ -230,7 +232,8 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   const [municipalitiesGeo, setMunicipalitiesGeo] = useState<GeoJSON.FeatureCollection | null>(null);
   const [showDpaBoundaries, setShowDpaBoundaries] = useState<boolean>(true);
   const [showStreetTiles, setShowStreetTiles] = useState<boolean>(true);
-  const [tileStyle, setTileStyle] = useState<'dark' | 'streets'>('dark');
+  // Google-Maps crisp Voyager street cartography as default so every street & avenue across all 15 provinces is super legible!
+  const [tileStyle, setTileStyle] = useState<'voyager' | 'osm' | 'dark'>('voyager');
   const [currentZoom, setCurrentZoom] = useState<number>(selectedProvince.zoom);
   const [hoveredAdmin, setHoveredAdmin] = useState<{
     municipality?: string;
@@ -308,9 +311,9 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     });
 
     const tiles = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
       {
-        attribution: '&copy; OpenStreetMap &copy; ONEI DPA Cuba',
+        attribution: '&copy; OpenStreetMap &copy; CARTO &copy; ONEI DPA Cuba',
         subdomains: 'abcd',
         maxZoom: 19,
       }
@@ -383,10 +386,12 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
 
     if (!map.hasLayer(tiles)) tiles.addTo(map);
     tiles.bringToBack();
-    if (tileStyle === 'dark') {
-      tiles.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
-    } else {
+    if (tileStyle === 'voyager') {
+      tiles.setUrl('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png');
+    } else if (tileStyle === 'osm') {
       tiles.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    } else {
+      tiles.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
     }
   }, [lowDataMode, showStreetTiles, tileStyle]);
 
@@ -400,8 +405,9 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
 
     const isAllCuba = selectedProvince.id === 'all-cuba';
     const tilesHidden = lowDataMode || !showStreetTiles;
+    const isStreetZoom = !tilesHidden && currentZoom >= 12;
 
-    // 1. 168 MUNICIPALITIES LAYER (Interactive: hover shows Municipality + Province, click sets exact pickup/destination!)
+    // 1. 168 MUNICIPALITIES LAYER (Interactive: hover shows Municipality + Province, click sets exact street/pickup/destination!)
     if (municipalitiesGeo) {
       L.geoJSON(municipalitiesGeo, {
         style: (feature) => {
@@ -410,21 +416,25 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
           const inSelectedProv = !isAllCuba && props.province === selectedProvince.name;
 
           return {
-            color: inSelectedProv
-              ? '#FFFFFF'
+            color: isStreetZoom
+              ? 'rgba(15, 23, 42, 0.45)'
+              : inSelectedProv
+              ? '#0F172A'
               : tilesHidden
               ? 'rgba(228, 228, 231, 0.42)'
-              : 'rgba(255, 255, 255, 0.28)',
-            weight: inSelectedProv ? 1.4 : currentZoom >= 9 ? 1.0 : 0.65,
-            dashArray: currentZoom >= 9 ? '3 3' : undefined,
+              : 'rgba(15, 23, 42, 0.35)',
+            weight: inSelectedProv ? 1.5 : currentZoom >= 9 ? 1.1 : 0.7,
+            dashArray: currentZoom >= 9 ? '4 4' : undefined,
             fillColor: provColor,
             fillOpacity: tilesHidden
               ? inSelectedProv
                 ? 0.48
                 : 0.34
+              : isStreetZoom
+              ? 0.04
               : inSelectedProv
-              ? 0.24
-              : 0.14,
+              ? 0.18
+              : 0.12,
           };
         },
         onEachFeature: (feature, layer) => {
@@ -439,8 +449,8 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
             });
             pathLayer.setStyle({
               weight: 2.2,
-              color: '#34D399',
-              fillOpacity: 0.45,
+              color: '#059669',
+              fillOpacity: tilesHidden ? 0.48 : isStreetZoom ? 0.08 : 0.28,
             });
           });
 
@@ -449,19 +459,23 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
             const inSelectedProv =
               selectedProvince.id !== 'all-cuba' && props.province === selectedProvince.name;
             pathLayer.setStyle({
-              weight: inSelectedProv ? 1.4 : currentZoom >= 9 ? 1.0 : 0.65,
-              color: inSelectedProv
-                ? '#FFFFFF'
+              weight: inSelectedProv ? 1.5 : currentZoom >= 9 ? 1.1 : 0.7,
+              color: isStreetZoom
+                ? 'rgba(15, 23, 42, 0.45)'
+                : inSelectedProv
+                ? '#0F172A'
                 : tilesHidden
                 ? 'rgba(228, 228, 231, 0.42)'
-                : 'rgba(255, 255, 255, 0.28)',
+                : 'rgba(15, 23, 42, 0.35)',
               fillOpacity: tilesHidden
                 ? inSelectedProv
                   ? 0.48
                   : 0.34
+                : isStreetZoom
+                ? 0.04
                 : inSelectedProv
-                ? 0.24
-                : 0.14,
+                ? 0.18
+                : 0.12,
             });
           });
 
@@ -619,7 +633,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       }).addTo(group);
     });
 
-    // 2. Exact Street Geometry (OSRM) or Curved Trip Arc
+    // 2. Exact Street Geometry (OSRM) + Alternative Routes (Google Maps Navigation Blue)
     if (
       effectiveOrigin &&
       effectiveDest &&
@@ -629,6 +643,20 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       Number.isFinite(effectiveDest.lng) &&
       !selectedRouteId
     ) {
+      // Render alternative street routes first in subtle slate-blue
+      if (!activeRide && Array.isArray(alternativeGeometries)) {
+        alternativeGeometries.forEach((altPts) => {
+          if (altPts.length > 1) {
+            L.polyline(altPts, {
+              color: '#64748B',
+              weight: 5,
+              opacity: 0.55,
+              dashArray: '6 6',
+            }).addTo(group);
+          }
+        });
+      }
+
       const savedGeom = activeRide?.route_geometry;
       const roadPath =
         Array.isArray(savedGeom) && savedGeom.length > 1
@@ -652,15 +680,16 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
         }
       }
 
+      // Google-Maps style dark casing + crisp royal-blue / emerald navigation route
       L.polyline(linePts, {
-        color: '#09090B',
-        weight: 7,
-        opacity: 0.55,
+        color: '#1E3A8A',
+        weight: 8,
+        opacity: 0.85,
       }).addTo(group);
 
       L.polyline(linePts, {
-        color: '#34D399',
-        weight: 3.8,
+        color: '#2563EB',
+        weight: 4.5,
         opacity: 1,
         dashArray: roadPath ? undefined : '8 8',
       }).addTo(group);
@@ -775,6 +804,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     isSharingMyGps,
     myGpsCoords,
     realRoadGeometry,
+    alternativeGeometries,
   ]);
 
   return (
@@ -921,8 +951,12 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
           {!lowDataMode && showStreetTiles && (
             <button
               type="button"
-              onClick={() => setTileStyle((s) => (s === 'dark' ? 'streets' : 'dark'))}
-              title="Cambiar tema de calles (Oscuro / Claro)"
+              onClick={() =>
+                setTileStyle((s) =>
+                  s === 'voyager' ? 'osm' : s === 'osm' ? 'dark' : 'voyager'
+                )
+              }
+              title="Cambiar estilo de calles (Google/Voyager · OSM Detallado · Modo Nocturno)"
               className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
             >
               <Layers className="w-4 h-4" />

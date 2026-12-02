@@ -14,18 +14,20 @@ import {
   PAYMENT_METHODS,
   VEHICLE_CATEGORIES,
 } from '../data/havanaData';
-import { searchCubaAddresses } from '../lib/cubaRouting';
+import { RouteStepInstruction, searchCubaAddresses } from '../lib/cubaRouting';
 import { VehicleIllustration } from './VehicleIllustration';
 import {
   ArrowUpDown,
   CalendarClock,
   ChevronDown,
   ChevronUp,
+  CornerUpRight,
   Crosshair,
   Loader2,
   Luggage,
   MapPin,
   Minus,
+  Navigation2,
   Package,
   Plus,
   Search,
@@ -60,6 +62,10 @@ interface PassengerBookingFormProps {
   distanceKm: number;
   etaMin: number;
   hasExactRoadRoute: boolean;
+  routeSteps?: RouteStepInstruction[];
+  routeAlternativesCount?: number;
+  selectedRouteIndex?: number;
+  onSelectRouteIndex?: (idx: number) => void;
   needsAc: boolean;
   onToggleNeedsAc: () => void;
   hasLuggage: boolean;
@@ -109,6 +115,10 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
   distanceKm,
   etaMin,
   hasExactRoadRoute,
+  routeSteps = [],
+  routeAlternativesCount = 0,
+  selectedRouteIndex = 0,
+  onSelectRouteIndex,
   needsAc,
   onToggleNeedsAc,
   hasLuggage,
@@ -138,6 +148,7 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
   const [osmResults, setOsmResults] = useState<CubaPlace[]>([]);
   const [searchingOsm, setSearchingOsm] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [showTurnByTurn, setShowTurnByTurn] = useState(false);
 
   const step = currency === 'CUP' ? (distanceKm > 35 ? 250 : 50) : 0.5;
   const suggestedInSelectedCurrency = convertFromCup(suggestedCup, currency, liveRates);
@@ -145,9 +156,9 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
   const selectedVehicleMeta =
     VEHICLE_CATEGORIES.find((v) => v.id === vehicleCategory) || VEHICLE_CATEGORIES[2];
 
-  // Live OpenStreetMap Nominatim Geocoding for ANY street/address in Cuba
+  // Live OpenStreetMap Nominatim Geocoding for ANY street/address across all 15 Cuban provinces
   useEffect(() => {
-    if (!pickerModal || lowDataMode || searchQuery.trim().length < 3) {
+    if (!pickerModal || lowDataMode || searchQuery.trim().length < 2) {
       setOsmResults([]);
       setSearchingOsm(false);
       return;
@@ -155,13 +166,13 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
 
     setSearchingOsm(true);
     const timer = setTimeout(async () => {
-      const res = await searchCubaAddresses(searchQuery);
+      const res = await searchCubaAddresses(searchQuery, selectedProvinceName);
       setOsmResults(res);
       setSearchingOsm(false);
-    }, 380);
+    }, 320);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, pickerModal, lowDataMode]);
+  }, [searchQuery, pickerModal, lowDataMode, selectedProvinceName]);
 
   const filteredLocalPlaces = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -503,18 +514,70 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
         </div>
       </div>
 
-      {/* Vehicle Selection */}
+      {/* Vehicle Selection + Google-Maps-Style Turn-by-Turn & Alternative Routes */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-semibold text-zinc-400">
+        <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
+          <span className="text-xs font-semibold text-zinc-300">
             {distanceKm} km · ~{etaMin >= 60 ? `${(etaMin / 60).toFixed(1)} h` : `${etaMin} min`}
           </span>
-          {hasExactRoadRoute && (
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-              Ruta exacta por carretera
-            </span>
-          )}
+
+          <div className="flex items-center gap-1.5">
+            {routeAlternativesCount > 0 && onSelectRouteIndex && (
+              <div className="inline-flex items-center gap-1 bg-zinc-900 border border-white/10 rounded-full p-0.5">
+                {Array.from({ length: routeAlternativesCount + 1 }).map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onSelectRouteIndex(idx)}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition cursor-pointer ${
+                      selectedRouteIndex === idx
+                        ? 'bg-emerald-400 text-zinc-950'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {idx === 0 ? 'Más rápida' : `Alt ${idx}`}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {hasExactRoadRoute && routeSteps.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowTurnByTurn((v) => !v)}
+                className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+              >
+                <Navigation2 className="w-3 h-3" />
+                {showTurnByTurn ? 'Ocultar giros' : `Indicaciones (${routeSteps.length})`}
+              </button>
+            )}
+          </div>
         </div>
+
+        {showTurnByTurn && routeSteps.length > 0 && (
+          <div className="rounded-2xl bg-zinc-900/90 border border-emerald-400/25 p-3 max-h-44 overflow-y-auto space-y-1.5">
+            <div className="text-[11px] font-bold text-emerald-300 flex items-center justify-between">
+              <span>Navegación calle por calle</span>
+              <span className="text-[10px] text-zinc-400 font-normal">OSRM Cuba</span>
+            </div>
+            {routeSteps.map((st, idx) => (
+              <div
+                key={`${st.streetName}-${idx}`}
+                className="flex items-center justify-between gap-2 text-xs py-1 border-b border-white/5 last:border-b-0"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <CornerUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="text-zinc-200 truncate">{st.instruction}</span>
+                </div>
+                <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                  {st.distanceMeters >= 1000
+                    ? `${(st.distanceMeters / 1000).toFixed(1)} km`
+                    : `${st.distanceMeters} m`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="space-y-1.5">
           {VEHICLE_CATEGORIES.map((v) => {

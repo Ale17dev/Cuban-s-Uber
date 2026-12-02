@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
-import { fetchRealCubaRoadRoute } from './lib/cubaRouting';
+import {
+  fetchRealCubaRoadRoute,
+  OsrmRouteResult,
+  reverseGeocodeCubaPoint,
+} from './lib/cubaRouting';
 import {
   AlmendronRoute,
   CubaPlace,
@@ -124,12 +128,9 @@ export function App() {
   );
   const [notes, setNotes] = useState<string>('Comparto ubicación GPS en tiempo real 📍');
 
-  // Exact OSRM Street Routing State
-  const [osrmRoute, setOsrmRoute] = useState<{
-    distanceKm: number;
-    durationMin: number;
-    coordinates: [number, number][];
-  } | null>(null);
+  // Exact OSRM Street Routing State (with Turn-by-Turn & Alternatives across all Cuba)
+  const [osrmRoute, setOsrmRoute] = useState<OsrmRouteResult | null>(null);
+  const [selectedRouteIndex, setSelectedRouteIndex] = useState<number>(0);
 
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -162,9 +163,10 @@ export function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // Fetch Exact Road Geometry & Distance via OSRM whenever Origin or Destination changes
+  // Fetch Exact Road Geometry, Turn-by-Turn & Alternatives via OSRM whenever Origin or Destination changes
   useEffect(() => {
     let cancelled = false;
+    setSelectedRouteIndex(0);
     if (lowDataMode || origin.id === destination.id) {
       setOsrmRoute(null);
       return;
@@ -181,12 +183,34 @@ export function App() {
     };
   }, [origin, destination, lowDataMode]);
 
+  const activeOsrmChoice = useMemo(() => {
+    if (!osrmRoute) return null;
+    if (selectedRouteIndex === 0) {
+      return {
+        distanceKm: osrmRoute.distanceKm,
+        durationMin: osrmRoute.durationMin,
+        coordinates: osrmRoute.coordinates,
+      };
+    }
+    const alt = osrmRoute.alternatives[selectedRouteIndex - 1];
+    return alt || osrmRoute;
+  }, [osrmRoute, selectedRouteIndex]);
+
+  const alternativeGeometries = useMemo(() => {
+    if (!osrmRoute) return [];
+    const allChoices = [
+      osrmRoute.coordinates,
+      ...osrmRoute.alternatives.map((a) => a.coordinates),
+    ];
+    return allChoices.filter((_, idx) => idx !== selectedRouteIndex);
+  }, [osrmRoute, selectedRouteIndex]);
+
   const fallbackDistKm = useMemo(
     () => calculateCubaDistanceKm(origin.lat, origin.lng, destination.lat, destination.lng),
     [origin, destination]
   );
 
-  const distanceKm = osrmRoute ? osrmRoute.distanceKm : fallbackDistKm;
+  const distanceKm = activeOsrmChoice ? activeOsrmChoice.distanceKm : fallbackDistKm;
 
   const { suggestedCup: baseSuggestedCup, etaMin: fallbackEta } = useMemo(
     () => suggestCubanFareCup(distanceKm, vehicleCategory, needsAc, hasLuggage),
@@ -198,7 +222,7 @@ export function App() {
       ? Math.max(250, Math.round((baseSuggestedCup * 0.45) / 50) * 50)
       : baseSuggestedCup;
 
-  const etaMin = osrmRoute ? osrmRoute.durationMin : fallbackEta;
+  const etaMin = activeOsrmChoice ? activeOsrmChoice.durationMin : fallbackEta;
 
   useEffect(() => {
     setOfferedPrice(convertFromCup(suggestedCup, currency, liveRates));
@@ -494,7 +518,7 @@ export function App() {
     return () => clearInterval(timer);
   }, [isSimulatingDriverGps, activeRide]);
 
-  const handleSelectCustomPoint = (
+  const handleSelectCustomPoint = async (
     lat: number,
     lng: number,
     adminLabel?: { municipality: string; province: string }
@@ -516,8 +540,11 @@ export function App() {
     const displayLabel =
       muniName !== closestProv ? `${muniName}, ${closestProv}` : closestProv;
 
-    const customPlace: CubaPlace = {
-      id: `custom-${lat.toFixed(4)}-${lng.toFixed(4)}`,
+    const targetRole = mapSelectTarget;
+    const baseId = `custom-${lat.toFixed(5)}-${lng.toFixed(5)}`;
+
+    const initialPlace: CubaPlace = {
+      id: baseId,
       name: `${displayLabel} (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
       shortName: muniName,
       municipality: muniName,
@@ -527,13 +554,35 @@ export function App() {
       landmarkTag: 'DPA Cuba',
     };
 
-    if (mapSelectTarget === 'origin') {
-      setOrigin(customPlace);
+    if (targetRole === 'origin') {
+      setOrigin(initialPlace);
       setMapSelectTarget('destination');
-      showToast(`Salida fijada en ${displayLabel}`);
+      showToast(`Buscando calle exacta en ${displayLabel}…`);
     } else {
-      setDestination(customPlace);
-      showToast(`Destino fijado en ${displayLabel}`);
+      setDestination(initialPlace);
+      showToast(`Buscando calle exacta en ${displayLabel}…`);
+    }
+
+    // Reverse-geocode exact street / avenue name in ANY Cuban province (like Google Maps!)
+    const rev = await reverseGeocodeCubaPoint(lat, lng, lowDataMode);
+    if (rev) {
+      const resolvedMuni = adminLabel?.municipality || rev.municipality || muniName;
+      const resolvedProv = adminLabel?.province || rev.province || closestProv;
+      const enriched: CubaPlace = {
+        id: `${baseId}-osm`,
+        name: `${rev.streetLabel} (${resolvedMuni})`,
+        shortName: `${rev.streetLabel} · ${resolvedMuni}`,
+        municipality: resolvedMuni,
+        province: resolvedProv,
+        lat,
+        lng,
+        landmarkTag: 'Calle exacta',
+      };
+      if (targetRole === 'origin') setOrigin(enriched);
+      else setDestination(enriched);
+      showToast(
+        `${targetRole === 'origin' ? 'Salida' : 'Destino'}: ${rev.streetLabel} (${resolvedMuni})`
+      );
     }
   };
 
@@ -697,15 +746,15 @@ export function App() {
     if (origin.id === destination.id) return;
     setBusy(true);
     try {
-      // Sample road geometry to keep DB payload compact (< 80 points)
+      const chosenCoords = activeOsrmChoice?.coordinates || null;
       const sampledGeometry =
-        osrmRoute && osrmRoute.coordinates.length > 80
-          ? osrmRoute.coordinates.filter(
+        chosenCoords && chosenCoords.length > 80
+          ? chosenCoords.filter(
               (_, i) =>
-                i % Math.ceil(osrmRoute.coordinates.length / 80) === 0 ||
-                i === osrmRoute.coordinates.length - 1
+                i % Math.ceil(chosenCoords.length / 80) === 0 ||
+                i === chosenCoords.length - 1
             )
-          : osrmRoute?.coordinates || null;
+          : chosenCoords;
 
       const { data, error } = await supabase
         .from('rides')
@@ -1221,7 +1270,8 @@ export function App() {
           routes={routes}
           selectedRouteId={selectedRouteId}
           activeRide={activeTab === 'passenger_direct' ? activeRide : null}
-          realRoadGeometry={osrmRoute?.coordinates || null}
+          realRoadGeometry={activeOsrmChoice?.coordinates || null}
+          alternativeGeometries={alternativeGeometries}
           lowDataMode={lowDataMode}
           selectTarget={mapSelectTarget}
           onSelectPlace={handleSelectPlaceFromMap}
@@ -1457,7 +1507,11 @@ export function App() {
                   liveRates={liveRates}
                   distanceKm={distanceKm}
                   etaMin={etaMin}
-                  hasExactRoadRoute={Boolean(osrmRoute)}
+                  hasExactRoadRoute={Boolean(activeOsrmChoice)}
+                  routeSteps={osrmRoute?.steps || []}
+                  routeAlternativesCount={osrmRoute?.alternatives?.length || 0}
+                  selectedRouteIndex={selectedRouteIndex}
+                  onSelectRouteIndex={setSelectedRouteIndex}
                   needsAc={needsAc}
                   onToggleNeedsAc={() => setNeedsAc((v) => !v)}
                   hasLuggage={hasLuggage}
@@ -1488,6 +1542,7 @@ export function App() {
 
           {activeTab === 'almendron_routes' && (
             <AlmendronRoutesView
+              selectedProvinceName={selectedProvince.name}
               routes={routes}
               departures={departures}
               selectedRouteId={selectedRouteId}

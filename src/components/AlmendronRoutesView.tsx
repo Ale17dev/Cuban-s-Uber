@@ -4,6 +4,7 @@ import { Check, Clock, Globe2, MapPin, Users } from 'lucide-react';
 import { VehicleIllustration } from './VehicleIllustration';
 
 interface AlmendronRoutesViewProps {
+  selectedProvinceName?: string;
   routes: AlmendronRoute[];
   departures: PiqueraDeparture[];
   selectedRouteId: string | null;
@@ -13,6 +14,7 @@ interface AlmendronRoutesViewProps {
 }
 
 export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
+  selectedProvinceName = 'Toda Cuba',
   routes,
   departures,
   selectedRouteId,
@@ -20,13 +22,25 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
   onReserveSeat,
   busy,
 }) => {
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'interprovincial' | 'urbana'>('all');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'province' | 'interprovincial' | 'urbana'>(
+    'all'
+  );
   const [seatsCount, setSeatsCount] = useState<number>(1);
   const [bookedId, setBookedId] = useState<string | null>(null);
 
-  const visibleRoutes = routes.filter((r) =>
-    scopeFilter === 'all' ? true : (r.route_scope || 'urbana') === scopeFilter
-  );
+  const visibleRoutes = routes.filter((r) => {
+    if (scopeFilter === 'province' && selectedProvinceName !== 'Toda Cuba') {
+      return r.province === selectedProvinceName || r.province === 'Nacional';
+    }
+    if (scopeFilter === 'interprovincial' || scopeFilter === 'urbana') {
+      const matchesScope = (r.route_scope || 'urbana') === scopeFilter;
+      if (selectedProvinceName !== 'Toda Cuba' && scopeFilter === 'urbana') {
+        return matchesScope && r.province === selectedProvinceName;
+      }
+      return matchesScope;
+    }
+    return true;
+  });
 
   const visibleRouteIds = new Set(visibleRoutes.map((r) => r.id));
 
@@ -72,23 +86,30 @@ export const AlmendronRoutesView: React.FC<AlmendronRoutesViewProps> = ({
         </div>
       </div>
 
-      {/* Scope Tabs: Todas / Interprovinciales / Urbanas */}
-      <div className="grid grid-cols-3 gap-1 bg-zinc-900 p-1 rounded-2xl border border-white/8">
+      {/* Scope Tabs: Todas / Esta Provincia / Nacionales / Urbanas */}
+      <div className="grid grid-cols-4 gap-1 bg-zinc-900 p-1 rounded-2xl border border-white/8">
         {[
-          { id: 'all', label: 'Todas' },
-          { id: 'interprovincial', label: '🇨🇺 Nacionales' },
+          { id: 'all', label: `Todas (${routes.length})` },
+          {
+            id: 'province',
+            label:
+              selectedProvinceName !== 'Toda Cuba'
+                ? selectedProvinceName.split(' ')[0]
+                : 'Provincial',
+          },
+          { id: 'interprovincial', label: '🇨🇺 Nacional' },
           { id: 'urbana', label: 'Urbanas' },
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => {
-              setScopeFilter(tab.id as 'all' | 'interprovincial' | 'urbana');
+              setScopeFilter(tab.id as 'all' | 'province' | 'interprovincial' | 'urbana');
               onSelectRoute(null);
             }}
-            className={`py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            className={`py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer truncate px-1 ${
               scopeFilter === tab.id
-                ? 'bg-white text-zinc-950 shadow'
+                ? 'bg-white text-zinc-950 shadow font-bold'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
