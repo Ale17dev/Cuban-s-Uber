@@ -19,6 +19,8 @@ interface CubaNationalMapProps {
   routes: AlmendronRoute[];
   selectedRouteId: string | null;
   activeRide: Ride | null;
+  realRoadGeometry?: [number, number][] | null;
+  lowDataMode?: boolean;
   selectTarget: 'origin' | 'destination';
   onSelectPlace: (place: CubaPlace) => void;
   onSelectCustomPoint: (lat: number, lng: number) => void;
@@ -176,6 +178,8 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   routes,
   selectedRouteId,
   activeRide,
+  realRoadGeometry = null,
+  lowDataMode = false,
   selectTarget,
   onSelectPlace,
   onSelectCustomPoint,
@@ -296,15 +300,24 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch between Dark & Clear Street map styles
+  // Switch between Dark, Clear Street, or Low-Data Vector-Only mode (0 MB tile downloads for Cubacel!)
   useEffect(() => {
-    if (!tileLayerRef.current) return;
-    if (mapStyle === 'dark') {
-      tileLayerRef.current.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
-    } else {
-      tileLayerRef.current.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    const map = mapRef.current;
+    const tiles = tileLayerRef.current;
+    if (!map || !tiles) return;
+
+    if (lowDataMode) {
+      if (map.hasLayer(tiles)) map.removeLayer(tiles);
+      return;
     }
-  }, [mapStyle]);
+
+    if (!map.hasLayer(tiles)) tiles.addTo(map);
+    if (mapStyle === 'dark') {
+      tiles.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
+    } else {
+      tiles.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    }
+  }, [mapStyle, lowDataMode]);
 
   // Smoothly fly camera when province changes
   useEffect(() => {
@@ -359,7 +372,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       }).addTo(group);
     });
 
-    // 2. Curved Trip Arc between Origin & Destination
+    // 2. Exact Street Geometry (OSRM) or Curved Trip Arc between Origin & Destination
     if (
       effectiveOrigin &&
       effectiveDest &&
@@ -369,29 +382,40 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       Number.isFinite(effectiveDest.lng) &&
       !selectedRouteId
     ) {
-      const steps = 24;
-      const arcPts: [number, number][] = [];
-      const dLat = effectiveDest.lat - effectiveOrigin.lat;
-      const dLng = effectiveDest.lng - effectiveOrigin.lng;
-      const curveOffset = Math.min(0.18, Math.hypot(dLat, dLng) * 0.12);
+      const savedGeom = activeRide?.route_geometry;
+      const roadPath =
+        Array.isArray(savedGeom) && savedGeom.length > 1
+          ? savedGeom
+          : Array.isArray(realRoadGeometry) && realRoadGeometry.length > 1
+          ? realRoadGeometry
+          : null;
 
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const arc = Math.sin(Math.PI * t) * curveOffset;
-        arcPts.push([effectiveOrigin.lat + dLat * t + arc, effectiveOrigin.lng + dLng * t]);
+      let linePts: [number, number][] = [];
+      if (roadPath) {
+        linePts = roadPath;
+      } else {
+        const steps = 24;
+        const dLat = effectiveDest.lat - effectiveOrigin.lat;
+        const dLng = effectiveDest.lng - effectiveOrigin.lng;
+        const curveOffset = Math.min(0.18, Math.hypot(dLat, dLng) * 0.12);
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const arc = Math.sin(Math.PI * t) * curveOffset;
+          linePts.push([effectiveOrigin.lat + dLat * t + arc, effectiveOrigin.lng + dLng * t]);
+        }
       }
 
-      L.polyline(arcPts, {
-        color: mapStyle === 'dark' ? '#FFFFFF' : '#09090B',
+      L.polyline(linePts, {
+        color: mapStyle === 'dark' || lowDataMode ? '#FFFFFF' : '#09090B',
         weight: 7,
         opacity: 0.18,
       }).addTo(group);
 
-      L.polyline(arcPts, {
-        color: mapStyle === 'dark' ? '#FFFFFF' : '#E11D48',
-        weight: 3,
+      L.polyline(linePts, {
+        color: mapStyle === 'dark' || lowDataMode ? '#10B981' : '#E11D48',
+        weight: 3.5,
         opacity: 0.95,
-        dashArray: '8 8',
+        dashArray: roadPath ? undefined : '8 8',
       }).addTo(group);
     }
 
@@ -427,7 +451,9 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
         });
         m.bindPopup(
           `<div style="font-size:12px;color:#09090B;">
-            <strong>${escapeHtml(driver.full_name)}</strong><br/>
+            <strong>${escapeHtml(driver.full_name)} ${
+            driver.is_verified ? '✅' : ''
+          }</strong><br/>
             ${escapeHtml(driver.vehicle_model || 'Vehículo')} · ${escapeHtml(
             driver.vehicle_plate || ''
           )}<br/>
@@ -502,6 +528,8 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     isSharingMyGps,
     myGpsCoords,
     mapStyle,
+    realRoadGeometry,
+    lowDataMode,
   ]);
 
   return (

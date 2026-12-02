@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#09090B"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#27272A" stroke-width="8"/>
+  <!-- Sleek Bel Air Silhouette -->
+  <path d="M96 318C96 286 126 270 168 262L232 204C254 184 300 180 356 184L426 240L446 254C466 260 472 280 472 304V340H96V318Z" fill="#E11D48"/>
+  <path d="M332 276L468 266V304L332 298V276Z" fill="#FAFAFA"/>
+  <circle cx="186" cy="346" r="44" fill="#18181B" stroke="#FAFAFA" stroke-width="14"/>
+  <circle cx="386" cy="346" r="44" fill="#18181B" stroke="#FAFAFA" stroke-width="14"/>
+  <!-- GPS Signal Dot -->
+  <circle cx="390" cy="128" r="24" fill="#10B981"/>
+  <circle cx="390" cy="128" r="44" fill="none" stroke="#10B981" stroke-opacity="0.4" stroke-width="10"/>
+</svg>

@@ -1,0 +1,19 @@
+{
+  "name": "La Botera — Movilidad en Toda Cuba",
+  "short_name": "La Botera",
+  "description": "Viajes privados, colectivos interprovinciales, envíos y GPS en tiempo real en toda Cuba.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
