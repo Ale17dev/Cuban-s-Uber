@@ -1,19 +1,8 @@
-const CACHE_NAME = 'labotera-cuba-v3';
-const TILE_CACHE = 'labotera-map-tiles-v2';
+const CACHE_NAME = 'labotera-cuba-v5';
+const TILE_CACHE = 'labotera-map-tiles-v5';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll([
-        './',
-        './index.html',
-        './icon.svg',
-        './geo/cuba-provinces.json',
-        './geo/cuba-municipalities.json',
-      ])
-    )
-  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -37,7 +26,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Cache map tiles aggressively so Cuban 3G/Cubacel users save mobile data!
+  // Cache map tiles ONLY when valid image response (status 200)
   if (
     url.hostname.includes('basemaps.cartocdn.com') ||
     url.hostname.includes('tile.openstreetmap.org')
@@ -48,28 +37,14 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         try {
           const fresh = await fetch(request);
-          if (fresh.ok) cache.put(request, fresh.clone());
+          if (fresh && fresh.status === 200) {
+            cache.put(request, fresh.clone());
+          }
           return fresh;
         } catch {
-          return cached || Response.error();
+          return cached || fetch(request);
         }
       })
-    );
-    return;
-  }
-
-  // Network-first with offline fallback for app shell + Cuba DPA GeoJSON
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(request, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(request).then((m) => m || Response.error()))
     );
   }
 });

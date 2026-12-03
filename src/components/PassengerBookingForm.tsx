@@ -33,6 +33,7 @@ import {
   Search,
   SlidersHorizontal,
   Snowflake,
+  Sparkles,
   Truck,
   Users,
   X,
@@ -214,45 +215,46 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
     <form onSubmit={onSubmitRide} className="space-y-4 relative">
       {/* Real Cuba Street & Landmark Search Modal */}
       {pickerModal && (
-        <div className="fixed inset-0 lg:absolute lg:inset-0 z-50 bg-zinc-950/98 backdrop-blur-xl p-4 flex flex-col rounded-none lg:rounded-3xl">
+        <div className="fixed inset-0 lg:absolute lg:inset-0 z-50 bg-[#171412]/98 backdrop-blur-xl p-4 flex flex-col rounded-none lg:rounded-3xl">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-white">
-              {pickerModal === 'origin'
-                ? 'Buscar calle o punto de salida en Cuba'
-                : 'Buscar dirección exacta o destino en Cuba'}
-            </h3>
+            <div>
+              <h3 className="text-sm font-extrabold text-[#FAF7F2]">
+                {pickerModal === 'origin'
+                  ? '¿Dónde te pasamos a buscar?'
+                  : '¿Hasta qué calle o municipio vas?'}
+              </h3>
+              <p className="text-[11px] text-amber-300/90">
+                Busca cualquier esquina, reparto, hotel o pueblo de Cuba
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => {
                 setPickerModal(null);
                 setSearchQuery('');
               }}
-              className="w-8 h-8 rounded-full bg-zinc-900 hover:bg-zinc-800 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 flex items-center justify-center text-stone-300 hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="relative mb-2">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+          <div className="relative mb-2.5">
+            <Search className="w-4 h-4 text-amber-400 absolute left-3.5 top-3" />
             <input
               type="text"
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Ej: Calle 17 Vedado, Reparto Sueño Santiago, Varadero..."
-              className="w-full bg-zinc-900 border border-white/12 rounded-2xl pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/35"
+              placeholder="Ej: Calle 23 Vedado, Av. Garzón Santiago, Varadero..."
+              className="w-full bg-stone-900 border border-amber-400/30 rounded-2xl pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-400"
             />
             {searchingOsm && (
-              <Loader2 className="w-4 h-4 text-emerald-400 animate-spin absolute right-3.5 top-3" />
+              <Loader2 className="w-4 h-4 text-amber-400 animate-spin absolute right-3.5 top-3" />
             )}
           </div>
 
-          <p className="text-[11px] text-zinc-500 mb-2 px-1">
-            Escribe cualquier calle, reparto, hotel o municipio de Cuba (conectado a OpenStreetMap).
-          </p>
-
-          <div className="flex-1 overflow-y-auto space-y-1 pr-1">
+          <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
             {combinedPlaces.map((place) => {
               const isOsm = place.id.startsWith('osm-');
               return (
@@ -265,27 +267,27 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                     setPickerModal(null);
                     setSearchQuery('');
                   }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-2xl hover:bg-zinc-900 transition flex items-center gap-3 cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-stone-900/50 hover:bg-stone-800 border border-white/5 transition flex items-center gap-3 cursor-pointer"
                 >
                   <div
                     className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${
                       isOsm
-                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                        : 'bg-zinc-900 border-white/10 text-zinc-300'
+                        ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
+                        : 'bg-stone-800 border-white/10 text-teal-300'
                     }`}
                   >
                     <MapPin className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-white truncate">
+                      <span className="text-sm font-bold text-[#FAF7F2] truncate">
                         {place.name}
                       </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 shrink-0">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-stone-800 text-amber-300 font-semibold shrink-0">
                         {place.province}
                       </span>
                     </div>
-                    <div className="text-xs text-zinc-400 truncate">
+                    <div className="text-xs text-stone-400 truncate">
                       {place.municipality} · {place.landmarkTag}
                     </div>
                   </div>
@@ -296,72 +298,29 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
         </div>
       )}
 
-      {/* 4 Service Modes: Viaje Ahora | Programar | Envío Local | Encomienda Provincial */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 bg-zinc-900/90 p-1 rounded-full border border-white/8 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => onChangeRideMode('directo')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              rideMode === 'directo'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            Ahora
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeRideMode('programado')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1 transition cursor-pointer ${
-              rideMode === 'programado'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <CalendarClock className="w-3.5 h-3.5" />
-            Programar
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onChangeRideMode('mensajeria');
-              onChangeVehicleCategory('motorina');
-            }}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1 transition cursor-pointer ${
-              rideMode === 'mensajeria'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            Mensajería
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeRideMode('encomienda')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1 transition cursor-pointer ${
-              rideMode === 'encomienda'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Truck className="w-3.5 h-3.5" />
-            Paquetería
-          </button>
+      {/* Warm Cuban Cultural Header Banner */}
+      <div className="flex items-center justify-between gap-2 pb-0.5">
+        <div>
+          <h1 className="text-lg font-extrabold tracking-tight text-[#FAF7F2] flex items-center gap-1.5">
+            <span>¿Pa’ dónde vamos hoy?</span>
+            <span className="text-base">🇨🇺</span>
+          </h1>
+          <p className="text-xs text-stone-400">
+            Almendrones, carros con aire y motorinas en las 15 provincias
+          </p>
         </div>
 
-        {/* Currency */}
-        <div className="inline-flex bg-zinc-900/90 p-1 rounded-full border border-white/8 shrink-0">
+        {/* Currency Pill */}
+        <div className="inline-flex bg-stone-900 p-1 rounded-full border border-amber-400/20 shrink-0">
           {(['CUP', 'USD', 'MLC'] as CurrencyCode[]).map((curr) => (
             <button
               key={curr}
               type="button"
               onClick={() => onChangeCurrency(curr)}
-              className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
                 currency === curr
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-300'
+                  ? 'bg-amber-400 text-stone-950 shadow-sm'
+                  : 'text-stone-400 hover:text-stone-200'
               }`}
             >
               {curr}
@@ -370,49 +329,100 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
         </div>
       </div>
 
-      {/* Scheduled Trip Date/Time Picker (Aeropuerto / Terminal) */}
+      {/* 4 Intuitive Service Modes */}
+      <div className="grid grid-cols-4 gap-1 bg-stone-900/90 p-1 rounded-2xl border border-white/10">
+        <button
+          type="button"
+          onClick={() => onChangeRideMode('directo')}
+          className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            rideMode === 'directo'
+              ? 'bg-amber-400 text-stone-950 shadow-sm'
+              : 'text-stone-300 hover:text-white'
+          }`}
+        >
+          🚘 Ahora
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeRideMode('programado')}
+          className={`py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+            rideMode === 'programado'
+              ? 'bg-amber-400 text-stone-950 shadow-sm'
+              : 'text-stone-300 hover:text-white'
+          }`}
+        >
+          <CalendarClock className="w-3.5 h-3.5" />
+          Reserva
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onChangeRideMode('mensajeria');
+            onChangeVehicleCategory('motorina');
+          }}
+          className={`py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+            rideMode === 'mensajeria'
+              ? 'bg-amber-400 text-stone-950 shadow-sm'
+              : 'text-stone-300 hover:text-white'
+          }`}
+        >
+          <Package className="w-3.5 h-3.5" />
+          Mandado
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeRideMode('encomienda')}
+          className={`py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+            rideMode === 'encomienda'
+              ? 'bg-amber-400 text-stone-950 shadow-sm'
+              : 'text-stone-300 hover:text-white'
+          }`}
+        >
+          <Truck className="w-3.5 h-3.5" />
+          Paquete
+        </button>
+      </div>
+
+      {/* Scheduled Trip Date/Time Picker */}
       {rideMode === 'programado' && (
-        <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 p-3 space-y-1.5">
-          <label className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3 space-y-1.5">
+          <label className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
             <CalendarClock className="w-3.5 h-3.5" />
-            ¿Para qué fecha y hora necesitas el vehículo?
+            Fecha y hora de recogida (Aeropuerto / Viazul)
           </label>
           <input
             type="datetime-local"
             required
             value={scheduledFor}
             onChange={(e) => onChangeScheduledFor(e.target.value)}
-            className="w-full rounded-xl bg-zinc-950 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
+            className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
           />
-          <p className="text-[11px] text-zinc-400">
-            Ideal para vuelos temprano en el Aeropuerto o salidas a terminales Viazul.
-          </p>
         </div>
       )}
 
-      {/* Interprovincial / Local Parcel Details ("Encomiendas / Paquetería") */}
+      {/* Parcel / Encomienda Details */}
       {(rideMode === 'encomienda' || rideMode === 'mensajeria') && (
-        <div className="rounded-2xl bg-sky-500/10 border border-sky-400/30 p-3 space-y-2">
-          <div className="text-xs font-semibold text-sky-300 flex items-center gap-1.5">
+        <div className="rounded-2xl bg-teal-500/10 border border-teal-400/35 p-3 space-y-2">
+          <div className="text-xs font-bold text-teal-300 flex items-center gap-1.5">
             <Truck className="w-3.5 h-3.5" />
-            Datos del paquete o encomienda con seguimiento GPS
+            Datos del envío o encomienda con GPS en vivo
           </div>
           <input
             type="text"
             required
-            placeholder="¿Qué envías? (Ej. Medicamentos, documentos, caja 3kg)"
+            placeholder="¿Qué envías? (Ej. Medicinas, documentos, jaba)"
             value={packageDescription}
             onChange={(e) => onChangePackageDescription(e.target.value)}
-            className="w-full rounded-xl bg-zinc-950 border border-white/12 px-3 py-2 text-xs text-white"
+            className="w-full rounded-xl bg-stone-950 border border-white/12 px-3 py-2 text-xs text-white"
           />
           <div className="grid grid-cols-2 gap-2">
             <input
               type="text"
               required
-              placeholder="Nombre quien recibe"
+              placeholder="¿Quién recibe?"
               value={recipientName}
               onChange={(e) => onChangeRecipientName(e.target.value)}
-              className="rounded-xl bg-zinc-950 border border-white/12 px-3 py-2 text-xs text-white"
+              className="rounded-xl bg-stone-950 border border-white/12 px-3 py-2 text-xs text-white"
             />
             <input
               type="text"
@@ -420,32 +430,32 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
               placeholder="Móvil quien recibe"
               value={recipientPhone}
               onChange={(e) => onChangeRecipientPhone(e.target.value)}
-              className="rounded-xl bg-zinc-950 border border-white/12 px-3 py-2 text-xs text-white"
+              className="rounded-xl bg-stone-950 border border-white/12 px-3 py-2 text-xs text-white"
             />
           </div>
         </div>
       )}
 
-      {/* Route Card */}
-      <div className="relative bg-zinc-900/75 border border-white/10 rounded-3xl p-3.5">
+      {/* STEP 1: Clear Origin & Destination Card */}
+      <div className="relative bg-stone-900/90 border border-amber-400/20 rounded-3xl p-3.5 shadow-lg">
         <div className="flex items-stretch gap-3">
           <div className="flex flex-col items-center py-3 pl-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/15" />
-            <span className="w-0.5 flex-1 bg-zinc-700 my-1" />
-            <span className="w-2.5 h-2.5 bg-rose-500 ring-4 ring-rose-500/15" />
+            <span className="w-3 h-3 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20" />
+            <span className="w-0.5 flex-1 bg-stone-700 my-1" />
+            <span className="w-3 h-3 rounded-sm bg-rose-500 ring-4 ring-rose-500/20" />
           </div>
 
-          <div className="flex-1 min-w-0 divide-y divide-white/8">
+          <div className="flex-1 min-w-0 divide-y divide-white/10">
             <div className="pb-2.5 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setPickerModal('origin')}
                 className="text-left min-w-0 flex-1 group cursor-pointer"
               >
-                <span className="block text-[11px] font-medium text-zinc-400">
-                  Salida ({origin.province})
+                <span className="block text-[11px] font-semibold text-emerald-400">
+                  1. Te recogemos en ({origin.province})
                 </span>
-                <span className="block text-sm font-semibold text-white truncate group-hover:text-emerald-300 transition">
+                <span className="block text-sm font-bold text-[#FAF7F2] truncate group-hover:text-amber-300 transition">
                   {origin.shortName}
                 </span>
               </button>
@@ -453,14 +463,14 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
               <button
                 type="button"
                 onClick={onToggleShareMyGps}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition cursor-pointer border ${
+                className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition cursor-pointer border ${
                   isSharingMyGps
-                    ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
-                    : 'bg-zinc-800/80 border-white/8 text-zinc-300 hover:text-white'
+                    ? 'bg-amber-400 text-stone-950 border-amber-300'
+                    : 'bg-stone-800 border-white/10 text-amber-300 hover:bg-stone-700'
                 }`}
               >
                 <Crosshair className="w-3 h-3" />
-                {isSharingMyGps ? 'GPS activo' : 'Mi GPS'}
+                {isSharingMyGps ? 'GPS ON' : 'Usar GPS'}
               </button>
             </div>
 
@@ -469,13 +479,13 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
               onClick={() => setPickerModal('destination')}
               className="w-full text-left pt-2.5 group cursor-pointer"
             >
-              <span className="block text-[11px] font-medium text-zinc-400">
-                Destino ({destination.province})
+              <span className="block text-[11px] font-semibold text-rose-400">
+                2. Vas hacia ({destination.province})
                 {isInterprovincial && (
-                  <span className="ml-1.5 text-amber-400 font-semibold">· Interprovincial</span>
+                  <span className="ml-1.5 text-amber-300 font-bold">· Viaje Interprovincial</span>
                 )}
               </span>
-              <span className="block text-sm font-semibold text-white truncate group-hover:text-rose-300 transition">
+              <span className="block text-sm font-bold text-[#FAF7F2] truncate group-hover:text-amber-300 transition">
                 {destination.shortName}
               </span>
             </button>
@@ -485,15 +495,19 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
             <button
               type="button"
               onClick={onSwapPlaces}
-              title="Invertir ruta"
-              className="w-9 h-9 rounded-full bg-zinc-800/90 hover:bg-zinc-700 border border-white/8 flex items-center justify-center text-zinc-300 transition cursor-pointer"
+              title="Invertir salida y destino"
+              className="w-9 h-9 rounded-full bg-stone-800 hover:bg-stone-700 border border-white/10 flex items-center justify-center text-amber-300 transition cursor-pointer"
             >
               <ArrowUpDown className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-3 mt-2.5 border-t border-white/6">
+        {/* Popular Destinations Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-3 mt-2.5 border-t border-white/8">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 shrink-0 mr-1">
+            Rápido:
+          </span>
           {quickDestinations.map((place) => {
             const active = destination.id === place.id;
             return (
@@ -501,10 +515,10 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                 key={place.id}
                 type="button"
                 onClick={() => onChangeDestination(place)}
-                className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'bg-white text-zinc-950 font-semibold'
-                    : 'bg-zinc-800/70 text-zinc-300 hover:bg-zinc-800'
+                    ? 'bg-amber-400 text-stone-950 font-bold'
+                    : 'bg-stone-800 text-stone-200 hover:bg-stone-700'
                 }`}
               >
                 {place.shortName}
@@ -514,16 +528,17 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
         </div>
       </div>
 
-      {/* Vehicle Selection + Google-Maps-Style Turn-by-Turn & Alternative Routes */}
-      <div className="space-y-1.5">
+      {/* STEP 2: Cuban Vehicle Fleet + Route Summary */}
+      <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
-          <span className="text-xs font-semibold text-zinc-300">
-            {distanceKm} km · ~{etaMin >= 60 ? `${(etaMin / 60).toFixed(1)} h` : `${etaMin} min`}
+          <span className="text-xs font-bold text-amber-300">
+            3. Elige tu transporte · {distanceKm} km (~
+            {etaMin >= 60 ? `${(etaMin / 60).toFixed(1)} h` : `${etaMin} min`})
           </span>
 
           <div className="flex items-center gap-1.5">
             {routeAlternativesCount > 0 && onSelectRouteIndex && (
-              <div className="inline-flex items-center gap-1 bg-zinc-900 border border-white/10 rounded-full p-0.5">
+              <div className="inline-flex items-center gap-1 bg-stone-900 border border-white/10 rounded-full p-0.5">
                 {Array.from({ length: routeAlternativesCount + 1 }).map((_, idx) => (
                   <button
                     key={idx}
@@ -531,11 +546,11 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                     onClick={() => onSelectRouteIndex(idx)}
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition cursor-pointer ${
                       selectedRouteIndex === idx
-                        ? 'bg-emerald-400 text-zinc-950'
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'bg-amber-400 text-stone-950'
+                        : 'text-stone-400 hover:text-white'
                     }`}
                   >
-                    {idx === 0 ? 'Más rápida' : `Alt ${idx}`}
+                    {idx === 0 ? 'Ruta 1' : `Ruta ${idx + 1}`}
                   </button>
                 ))}
               </div>
@@ -545,20 +560,20 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTurnByTurn((v) => !v)}
-                className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+                className="text-[10px] px-2.5 py-1 rounded-full bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-300 font-bold inline-flex items-center gap-1 cursor-pointer transition"
               >
                 <Navigation2 className="w-3 h-3" />
-                {showTurnByTurn ? 'Ocultar giros' : `Indicaciones (${routeSteps.length})`}
+                {showTurnByTurn ? 'Ocultar calles' : `Ver calles (${routeSteps.length})`}
               </button>
             )}
           </div>
         </div>
 
         {showTurnByTurn && routeSteps.length > 0 && (
-          <div className="rounded-2xl bg-zinc-900/90 border border-emerald-400/25 p-3 max-h-44 overflow-y-auto space-y-1.5">
-            <div className="text-[11px] font-bold text-emerald-300 flex items-center justify-between">
-              <span>Navegación calle por calle</span>
-              <span className="text-[10px] text-zinc-400 font-normal">OSRM Cuba</span>
+          <div className="rounded-2xl bg-stone-900/95 border border-teal-400/30 p-3 max-h-44 overflow-y-auto space-y-1.5">
+            <div className="text-[11px] font-bold text-teal-300 flex items-center justify-between">
+              <span>Recorrido exacto calle por calle</span>
+              <span className="text-[10px] text-stone-400 font-normal">Mapa Vial Cuba</span>
             </div>
             {routeSteps.map((st, idx) => (
               <div
@@ -566,10 +581,10 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                 className="flex items-center justify-between gap-2 text-xs py-1 border-b border-white/5 last:border-b-0"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <CornerUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="text-zinc-200 truncate">{st.instruction}</span>
+                  <CornerUpRight className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="text-stone-200 truncate">{st.instruction}</span>
                 </div>
-                <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                <span className="text-[10px] font-mono text-stone-400 shrink-0">
                   {st.distanceMeters >= 1000
                     ? `${(st.distanceMeters / 1000).toFixed(1)} km`
                     : `${st.distanceMeters} m`}
@@ -608,8 +623,8 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                 }}
                 className={`w-full text-left rounded-2xl px-3.5 py-2.5 border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                   active
-                    ? 'bg-zinc-900 border-white shadow-lg'
-                    : 'bg-zinc-900/40 border-white/6 hover:bg-zinc-900/80 hover:border-white/15'
+                    ? 'bg-stone-900 border-amber-400 shadow-lg ring-1 ring-amber-400/30'
+                    : 'bg-stone-900/50 border-white/8 hover:bg-stone-900 hover:border-white/20'
                 }`}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -621,22 +636,18 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-white">{v.name}</span>
-                      <span className="inline-flex items-center gap-0.5 text-[11px] text-zinc-400">
-                        <Users className="w-3 h-3" /> {v.maxSeats}
+                      <span className="font-bold text-sm text-[#FAF7F2] truncate">{v.name}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-stone-800 text-amber-300 font-semibold shrink-0">
+                        {v.badge}
                       </span>
                     </div>
-                    <div className="text-xs text-zinc-400 truncate">
-                      {rideMode === 'encomienda' ? 'Lleva tu paquete en ruta' : v.cubanSlang}
-                    </div>
+                    <p className="text-xs text-stone-400 truncate">{v.cubanSlang}</p>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-sm font-bold text-white">{estDisplay}</div>
-                  {v.id === 'moderno' && (
-                    <span className="text-[10px] text-sky-400 font-medium">A/C frío</span>
-                  )}
+                  <div className="text-sm font-extrabold text-[#FAF7F2]">{estDisplay}</div>
+                  <div className="text-[10px] text-stone-400">sugerido</div>
                 </div>
               </button>
             );
@@ -644,58 +655,71 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
         </div>
       </div>
 
-      {/* Fare & Payment */}
-      <div className="bg-zinc-900/80 border border-white/10 rounded-3xl p-4 space-y-3">
+      {/* STEP 3: Offer Your Cuban Price ("Cuadra tu precio con el botero") */}
+      <div className="bg-stone-900/90 border border-white/10 rounded-3xl p-3.5 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-zinc-400">Tu oferta</span>
-          <span className="text-[11px] text-zinc-500">
-            Sugerido: {formatCubanPrice(suggestedInSelectedCurrency, currency)}
+          <span className="text-xs font-bold text-stone-300 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            Cuadra tu oferta ({currency})
           </span>
+          <button
+            type="button"
+            onClick={() => onChangeOfferedPrice(suggestedInSelectedCurrency)}
+            className="text-[11px] text-amber-300 hover:underline font-semibold cursor-pointer"
+          >
+            Sugerido: {formatCubanPrice(suggestedInSelectedCurrency, currency)}
+          </button>
         </div>
 
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() =>
-              onChangeOfferedPrice(Math.max(step, Number((offeredPrice - step).toFixed(2))))
-            }
-            className="w-10 h-10 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white flex items-center justify-center transition cursor-pointer"
+            onClick={() => onChangeOfferedPrice(Math.max(step, Number(offeredPrice) - step))}
+            className="w-11 h-11 rounded-2xl bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <Minus className="w-4 h-4" />
           </button>
 
-          <div className="text-center">
-            <div className="text-2xl font-bold tracking-tight text-white">
-              {formatCubanPrice(offeredPrice, currency)}
-            </div>
-            {currency !== 'CUP' && (
-              <div className="text-[11px] text-zinc-500">
-                ≈ {Math.round(offeredPrice * liveRates[currency]).toLocaleString('es-CU')} CUP
-              </div>
-            )}
+          <div className="flex-1 text-center">
+            <input
+              type="number"
+              step="any"
+              min={1}
+              value={offeredPrice}
+              onChange={(e) => onChangeOfferedPrice(Math.max(0, Number(e.target.value)))}
+              className="w-full text-center bg-transparent text-2xl font-black text-amber-300 focus:outline-none"
+            />
+            <span className="block text-[11px] text-stone-400 -mt-0.5 font-medium">
+              {currency === 'CUP'
+                ? `≈ $${(offeredPrice / liveRates.USD).toFixed(1)} USD · 1 USD = ${liveRates.USD} CUP`
+                : `≈ ${Math.round(offeredPrice * liveRates[currency]).toLocaleString(
+                    'es-CU'
+                  )} CUP`}
+            </span>
           </div>
 
           <button
             type="button"
-            onClick={() => onChangeOfferedPrice(Number((offeredPrice + step).toFixed(2)))}
-            className="w-10 h-10 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white flex items-center justify-center transition cursor-pointer"
+            onClick={() => onChangeOfferedPrice(Number(offeredPrice) + step)}
+            className="w-11 h-11 rounded-2xl bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+        {/* Payment Method Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
           {PAYMENT_METHODS.map((pm) => {
-            const selected = paymentMethod === pm.id;
+            const active = paymentMethod === pm.id;
             return (
               <button
                 key={pm.id}
                 type="button"
                 onClick={() => onChangePaymentMethod(pm.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer border ${
-                  selected
-                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 font-semibold'
-                    : 'bg-zinc-950/60 border-white/8 text-zinc-400 hover:text-zinc-200'
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  active
+                    ? 'bg-teal-400 text-stone-950'
+                    : 'bg-stone-800 text-stone-300 hover:text-white'
                 }`}
               >
                 {pm.shortLabel}
@@ -705,76 +729,80 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
         </div>
       </div>
 
-      {/* Collapsible Details */}
-      <div className="border border-white/8 rounded-2xl bg-zinc-900/40 overflow-hidden">
+      {/* Collapsible Passenger Details */}
+      <div className="rounded-2xl border border-white/10 bg-stone-900/50 overflow-hidden">
         <button
           type="button"
           onClick={() => setShowMoreOptions((v) => !v)}
-          className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
+          className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-stone-300 hover:text-white transition cursor-pointer"
         >
-          <span className="inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400" />
-            {passengerName.split(' ')[0]} · {seats} pax
-            {isSharingMyGps ? ' · GPS activo 📍' : ''}
-            {needsAc ? ' · A/C' : ''}
+          <span className="flex items-center gap-2 truncate">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>
+              {passengerName}
+              {rideMode === 'directo' || rideMode === 'programado'
+                ? ` · ${seats} ${seats === 1 ? 'plaza' : 'plazas'}`
+                : ''}
+              {needsAc ? ' · Aire ❄️' : ''}
+              {hasLuggage ? ' · Maletas 🧳' : ''}
+            </span>
           </span>
           {showMoreOptions ? (
-            <ChevronUp className="w-4 h-4 text-zinc-500" />
+            <ChevronUp className="w-4 h-4 text-stone-400 shrink-0" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-zinc-500" />
+            <ChevronDown className="w-4 h-4 text-stone-400 shrink-0" />
           )}
         </button>
 
         {showMoreOptions && (
-          <div className="px-4 pb-4 pt-2 space-y-3 border-t border-white/6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 pb-4 pt-2 space-y-3 border-t border-white/8">
+            <div className="flex flex-wrap items-center gap-2">
               {(rideMode === 'directo' || rideMode === 'programado') && (
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-zinc-400">Plazas:</span>
+                <div className="inline-flex items-center gap-1 bg-stone-900 rounded-full px-2.5 py-1 border border-white/10">
+                  <Users className="w-3.5 h-3.5 text-stone-400 mr-1" />
                   {Array.from({ length: selectedVehicleMeta.maxSeats }).map((_, idx) => {
-                    const n = idx + 1;
+                    const num = idx + 1;
                     return (
                       <button
-                        key={n}
+                        key={num}
                         type="button"
-                        onClick={() => onChangeSeats(n)}
-                        className={`w-7 h-7 rounded-full text-xs font-semibold cursor-pointer ${
-                          seats === n
-                            ? 'bg-white text-zinc-950'
-                            : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                        onClick={() => onChangeSeats(num)}
+                        className={`w-6 h-6 rounded-full text-xs font-bold cursor-pointer ${
+                          seats === num
+                            ? 'bg-amber-400 text-stone-950'
+                            : 'text-stone-400 hover:text-white'
                         }`}
                       >
-                        {n}
+                        {num}
                       </button>
                     );
                   })}
                 </div>
               )}
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onToggleNeedsAc}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
-                    needsAc
-                      ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
-                      : 'bg-zinc-950 border-white/8 text-zinc-400'
-                  }`}
-                >
-                  <Snowflake className="w-3 h-3" /> A/C
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleHasLuggage}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
-                    hasLuggage
-                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                      : 'bg-zinc-950 border-white/8 text-zinc-400'
-                  }`}
-                >
-                  <Luggage className="w-3 h-3" /> Maletas
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onToggleNeedsAc}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border ${
+                  needsAc
+                    ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                    : 'bg-stone-900 border-white/10 text-stone-300'
+                }`}
+              >
+                <Snowflake className="w-3.5 h-3.5" /> Con Aire
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleHasLuggage}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border ${
+                  hasLuggage
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                    : 'bg-stone-900 border-white/10 text-stone-300'
+                }`}
+              >
+                <Luggage className="w-3.5 h-3.5" /> Maletero
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -784,57 +812,62 @@ export const PassengerBookingForm: React.FC<PassengerBookingFormProps> = ({
                 placeholder="Tu nombre"
                 value={passengerName}
                 onChange={(e) => onChangePassengerName(e.target.value)}
-                className="rounded-xl bg-zinc-950 border border-white/10 px-3 py-2 text-xs text-white"
+                className="rounded-xl bg-stone-950 border border-white/12 px-3 py-2 text-xs text-white focus:outline-none"
               />
               <input
                 type="text"
                 required
-                placeholder="Teléfono (+53 5...)"
+                placeholder="+53 5..."
                 value={passengerPhone}
                 onChange={(e) => onChangePassengerPhone(e.target.value)}
-                className="rounded-xl bg-zinc-950 border border-white/10 px-3 py-2 text-xs text-white"
+                className="rounded-xl bg-stone-950 border border-white/12 px-3 py-2 text-xs text-white focus:outline-none"
               />
-            </div>
-
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-              {CUBAN_QUICK_NOTES.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => onChangeNotes(chip)}
-                  className="text-[11px] px-2.5 py-1 rounded-full bg-zinc-950 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-white/8 whitespace-nowrap cursor-pointer"
-                >
-                  {chip}
-                </button>
-              ))}
             </div>
 
             <input
               type="text"
-              placeholder="Referencia exacta..."
+              placeholder="Seña para el chofer (ej. frente al portal, camisa blanca)"
               value={notes}
               onChange={(e) => onChangeNotes(e.target.value)}
-              className="w-full rounded-xl bg-zinc-950 border border-white/10 px-3 py-2 text-xs text-white"
+              className="w-full rounded-xl bg-stone-950 border border-white/12 px-3 py-2 text-xs text-white focus:outline-none"
             />
+
+            <div className="flex flex-wrap gap-1.5">
+              {CUBAN_QUICK_NOTES.map((qn) => (
+                <button
+                  key={qn}
+                  type="button"
+                  onClick={() => onChangeNotes(qn)}
+                  className="text-[11px] px-2.5 py-1 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-300 cursor-pointer"
+                >
+                  {qn}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
 
-      {/* Submit */}
+      {/* Primary Warm Cuban CTA Button */}
       <button
         type="submit"
         disabled={busy || origin.id === destination.id}
-        className="w-full py-4 px-6 rounded-2xl bg-white hover:bg-zinc-200 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-bold text-sm tracking-tight shadow-xl transition-all cursor-pointer active:scale-[0.99]"
+        className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 disabled:opacity-40 text-stone-950 font-black text-sm tracking-tight shadow-[0_10px_30px_rgba(245,158,11,0.35)] transition active:scale-[0.99] cursor-pointer flex items-center justify-between"
       >
-        {busy
-          ? 'Publicando en tiempo real…'
-          : origin.id === destination.id
-          ? 'Selecciona un destino diferente'
-          : rideMode === 'programado'
-          ? `Agendar Reserva · ${formatCubanPrice(offeredPrice, currency)}`
-          : rideMode === 'encomienda'
-          ? `Enviar Encomienda · ${formatCubanPrice(offeredPrice, currency)}`
-          : `Solicitar ${selectedVehicleMeta.name} · ${formatCubanPrice(offeredPrice, currency)}`}
+        <span>
+          {busy
+            ? 'Avisando a los boteros…'
+            : rideMode === 'programado'
+            ? '📅 Reservar viaje programado'
+            : rideMode === 'encomienda'
+            ? '📦 Enviar paquete con GPS'
+            : rideMode === 'mensajeria'
+            ? '🛵 Pedir motorina para mandado'
+            : `🚘 Pedir ${selectedVehicleMeta.name}`}
+        </span>
+        <span className="font-extrabold bg-stone-950/15 px-3 py-1 rounded-full">
+          {formatCubanPrice(offeredPrice, currency)}
+        </span>
       </button>
     </form>
   );

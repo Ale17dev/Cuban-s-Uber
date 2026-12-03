@@ -232,8 +232,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
   const [municipalitiesGeo, setMunicipalitiesGeo] = useState<GeoJSON.FeatureCollection | null>(null);
   const [showDpaBoundaries, setShowDpaBoundaries] = useState<boolean>(true);
   const [showStreetTiles, setShowStreetTiles] = useState<boolean>(true);
-  // Google-Maps crisp Voyager street cartography as default so every street & avenue across all 15 provinces is super legible!
-  const [tileStyle, setTileStyle] = useState<'voyager' | 'osm' | 'dark'>('voyager');
+  const [tileStyle, setTileStyle] = useState<'osm' | 'voyager' | 'dark'>('osm');
   const [currentZoom, setCurrentZoom] = useState<number>(selectedProvince.zoom);
   const [hoveredAdmin, setHoveredAdmin] = useState<{
     municipality?: string;
@@ -298,8 +297,6 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
-    const canvasRenderer = L.canvas({ padding: 0.5 });
-
     const map = L.map(el, {
       center: [selectedProvince.centerLat, selectedProvince.centerLng],
       zoom: selectedProvince.zoom,
@@ -307,17 +304,12 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
       maxZoom: 19,
       zoomControl: false,
       attributionControl: true,
-      renderer: canvasRenderer,
     });
 
-    const tiles = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      {
-        attribution: '&copy; OpenStreetMap &copy; CARTO &copy; ONEI DPA Cuba',
-        subdomains: 'abcd',
-        maxZoom: 19,
-      }
-    );
+    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap &copy; ONEI DPA Cuba',
+      maxZoom: 19,
+    });
     if (!lowDataMode && showStreetTiles) {
       tiles.addTo(map);
     }
@@ -326,7 +318,9 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     tiles.on('tileerror', () => {
       tileErrors += 1;
       if (tileErrors === 4 && tileLayerRef.current) {
-        tileLayerRef.current.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+        tileLayerRef.current.setUrl(
+          'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+        );
       }
     });
 
@@ -386,10 +380,10 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
 
     if (!map.hasLayer(tiles)) tiles.addTo(map);
     tiles.bringToBack();
-    if (tileStyle === 'voyager') {
-      tiles.setUrl('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png');
-    } else if (tileStyle === 'osm') {
+    if (tileStyle === 'osm') {
       tiles.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    } else if (tileStyle === 'voyager') {
+      tiles.setUrl('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png');
     } else {
       tiles.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
     }
@@ -811,25 +805,49 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
     <div
       className="relative w-full h-full select-none overflow-hidden"
       style={{
-        background: 'radial-gradient(circle at 50% 45%, #0F2336 0%, #07121E 70%, #050B14 100%)',
+        width: '100%',
+        height: '100%',
+        minHeight: '380px',
+        background:
+          tileStyle === 'dark' || lowDataMode || !showStreetTiles
+            ? 'radial-gradient(circle at 50% 45%, #0F2336 0%, #07121E 70%, #050B14 100%)'
+            : '#AAD3DF',
       }}
     >
-      {/* Live Hovered Municipality & Province DPA Badge (Bottom-Right / Top-Center) */}
+      {/* Imperative Leaflet Container Positioned Explicitly via inset:0 so height is NEVER 0px */}
+      <div
+        ref={containerRef}
+        className={
+          tileStyle === 'dark' || lowDataMode || !showStreetTiles ? 'cuba-map-dark' : ''
+        }
+        style={{
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          zIndex: 0,
+        }}
+      />
+
+      {/* Live Hovered Municipality & Province DPA Badge (Bottom-Right) */}
       <div className="absolute bottom-4 right-3 lg:bottom-6 lg:right-6 z-[500] pointer-events-none flex flex-col items-end gap-1.5">
         {hoveredAdmin ? (
-          <div className="bg-zinc-950/92 backdrop-blur-xl border border-emerald-400/40 rounded-2xl px-3.5 py-2 shadow-2xl text-right">
-            <div className="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">
-              División Político-Administrativa (DPA {hoveredAdmin.code})
+          <div className="bg-stone-950/92 backdrop-blur-xl border border-amber-400/50 rounded-2xl px-3.5 py-2 shadow-2xl text-right">
+            <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">
+              🇨🇺 Municipio y Provincia (DPA {hoveredAdmin.code})
             </div>
             <div className="text-xs font-bold text-white">
-              Municipio {hoveredAdmin.municipality} ·{' '}
-              <span className="text-zinc-300">{hoveredAdmin.province}</span>
+              {hoveredAdmin.municipality} ·{' '}
+              <span className="text-amber-200">{hoveredAdmin.province}</span>
             </div>
           </div>
         ) : (
-          <div className="hidden sm:flex items-center gap-2 bg-zinc-950/85 backdrop-blur-xl border border-white/12 rounded-full px-3 py-1.5 shadow-xl text-[11px] text-zinc-300">
-            <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
-            <span>DPA Oficial Cuba: 15 Provincias · 168 Municipios</span>
+          <div className="hidden sm:flex items-center gap-2 bg-stone-950/88 backdrop-blur-xl border border-amber-400/25 rounded-full px-3.5 py-1.5 shadow-xl text-[11px] text-stone-200">
+            <MapIcon className="w-3.5 h-3.5 text-amber-400" />
+            <span>Toca cualquier calle o municipio de Cuba para fijar ruta</span>
           </div>
         )}
       </div>
@@ -840,78 +858,78 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
         <button
           type="button"
           onClick={onToggleShareMyGps}
-          className={`pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold backdrop-blur-xl border shadow-2xl transition cursor-pointer ${
+          className={`pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold backdrop-blur-xl border shadow-2xl transition cursor-pointer ${
             isSharingMyGps
-              ? 'bg-sky-400 text-zinc-950 border-sky-300 font-bold'
-              : 'bg-zinc-950/90 text-zinc-200 border-white/12 hover:bg-zinc-900'
+              ? 'bg-amber-400 text-stone-950 border-amber-300'
+              : 'bg-stone-950/90 text-stone-100 border-white/15 hover:bg-stone-900'
           }`}
         >
           {isSharingMyGps ? (
             <>
               <Radio className="w-3.5 h-3.5 animate-pulse" />
-              GPS en vivo activo
+              Mi GPS encendido
             </>
           ) : (
             <>
-              <Crosshair className="w-3.5 h-3.5 text-sky-400" />
-              Compartir mi GPS
+              <Crosshair className="w-3.5 h-3.5 text-amber-400" />
+              Ubicarme por GPS
             </>
           )}
         </button>
 
         {/* Tap Mode Selector */}
         {!activeRide && (
-          <div className="pointer-events-auto flex items-center gap-1 bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-full p-1 shadow-2xl">
+          <div className="pointer-events-auto flex items-center gap-1 bg-stone-950/92 backdrop-blur-xl border border-white/15 rounded-full p-1 shadow-2xl">
             <button
               type="button"
               onClick={() => onToggleSelectTarget('origin')}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                 selectTarget === 'origin'
-                  ? 'bg-white text-zinc-950 font-semibold'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-amber-400 text-stone-950 font-bold'
+                  : 'text-stone-300 hover:text-white'
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Salida
+              ¿Dónde te recojo?
             </button>
             <button
               type="button"
               onClick={() => onToggleSelectTarget('destination')}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                 selectTarget === 'destination'
-                  ? 'bg-white text-zinc-950 font-semibold'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-amber-400 text-stone-950 font-bold'
+                  : 'text-stone-300 hover:text-white'
               }`}
             >
               <span className="w-2 h-2 bg-rose-500" />
-              Destino
+              ¿A dónde vas?
             </button>
           </div>
         )}
 
         {/* DPA & Street Layer Toggle Pills */}
-        <div className="pointer-events-auto flex items-center gap-1 bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-full p-1 shadow-2xl">
+        <div className="pointer-events-auto flex items-center gap-1 bg-stone-950/92 backdrop-blur-xl border border-white/15 rounded-full p-1 shadow-2xl">
           <button
             type="button"
             onClick={() => setShowDpaBoundaries((v) => !v)}
-            title="Mostrar/ocultar división por Provincias y Municipios"
+            title="Mostrar/ocultar límites de Provincias y Municipios"
             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
               showDpaBoundaries
-                ? 'bg-emerald-400 text-zinc-950 font-bold'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-teal-400 text-stone-950 font-bold'
+                : 'text-stone-400 hover:text-white'
             }`}
           >
-            Provincias / Municipios
+            DPA Municipios
           </button>
           {!lowDataMode && (
             <button
               type="button"
               onClick={() => setShowStreetTiles((v) => !v)}
-              title="Mostrar/ocultar capa de calles"
+              title="Mostrar/ocultar calles"
               className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                 showStreetTiles
-                  ? 'bg-zinc-800 text-white'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-stone-800 text-white'
+                  : 'text-stone-400 hover:text-white'
               }`}
             >
               Calles
@@ -920,23 +938,23 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
         </div>
 
         {/* Zoom, Full Cuba Overview & Tile Theme Controls */}
-        <div className="pointer-events-auto flex flex-col bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-2xl overflow-hidden shadow-2xl">
+        <div className="pointer-events-auto flex flex-col bg-stone-950/92 backdrop-blur-xl border border-white/15 rounded-2xl overflow-hidden shadow-2xl">
           <button
             type="button"
             onClick={() => {
               if (selectProvRef.current) selectProvRef.current('Toda Cuba');
               else mapRef.current?.flyTo([21.65, -79.45], 7, { duration: 0.9 });
             }}
-            title="Ver mapa completo de Cuba (15 provincias + Isla de la Juventud)"
-            className="p-2.5 text-emerald-400 hover:text-emerald-300 hover:bg-zinc-800 transition cursor-pointer border-b border-white/8"
+            title="Ver toda la Isla de Cuba"
+            className="p-2.5 text-amber-400 hover:text-amber-300 hover:bg-stone-800 transition cursor-pointer border-b border-white/10"
           >
             <Globe className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn()}
-            title="Acercar a municipios y calles"
-            className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer border-b border-white/8"
+            title="Acercar a calles"
+            className="p-2.5 text-stone-200 hover:text-white hover:bg-stone-800 transition cursor-pointer border-b border-white/10"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -944,7 +962,7 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
             type="button"
             onClick={() => mapRef.current?.zoomOut()}
             title="Alejar a provincias"
-            className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer border-b border-white/8"
+            className="p-2.5 text-stone-200 hover:text-white hover:bg-stone-800 transition cursor-pointer border-b border-white/10"
           >
             <Minus className="w-4 h-4" />
           </button>
@@ -953,24 +971,17 @@ export const HavanaMap: React.FC<CubaNationalMapProps> = ({
               type="button"
               onClick={() =>
                 setTileStyle((s) =>
-                  s === 'voyager' ? 'osm' : s === 'osm' ? 'dark' : 'voyager'
+                  s === 'osm' ? 'voyager' : s === 'voyager' ? 'dark' : 'osm'
                 )
               }
-              title="Cambiar estilo de calles (Google/Voyager · OSM Detallado · Modo Nocturno)"
-              className="p-2.5 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+              title="Cambiar estilo de mapa (Calles Detalladas · Claro · Nocturno)"
+              className="p-2.5 text-stone-200 hover:text-white hover:bg-stone-800 transition cursor-pointer"
             >
               <Layers className="w-4 h-4" />
             </button>
           )}
         </div>
       </div>
-
-      {/* Imperative Leaflet Container with Explicit Full Dimensions */}
-      <div
-        ref={containerRef}
-        className="w-full h-full z-0"
-        style={{ minHeight: '360px', width: '100%', height: '100%' }}
-      />
     </div>
   );
 };
