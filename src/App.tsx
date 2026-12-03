@@ -59,8 +59,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('passenger_direct');
-  // Default to Full Cuba DPA Overview so all 15 provinces + Isla de la Juventud & 168 municipalities are immediately visible
-  const [selectedProvince, setSelectedProvince] = useState<CubaProvinceMeta>(CUBA_PROVINCES[0]);
+  // Start zoomed into street level so roads, avenues, buildings & active boteros are immediately visible at Google-Maps clarity
+  const [selectedProvince, setSelectedProvince] = useState<CubaProvinceMeta>(CUBA_PROVINCES[1]);
 
   // Low-Data Cubacel Mode + PWA Install Prompt
   const [lowDataMode, setLowDataMode] = useState<boolean>(
