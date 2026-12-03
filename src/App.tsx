@@ -1241,7 +1241,7 @@ export function App() {
   const onlineDriversCount = driverProfiles.filter((d) => d.is_online).length;
 
   return (
-    <div className="relative min-h-screen lg:h-screen w-full bg-[#09090B] text-zinc-100 overflow-x-hidden lg:overflow-hidden flex flex-col lg:block">
+    <div className="relative min-h-screen lg:h-screen w-full bg-[#131110] text-[#FAF7F2] overflow-x-hidden lg:overflow-hidden flex flex-col lg:block">
       <UserParticipationModal
         open={showRegisterModal}
         onClose={() => setShowRegisterModal(false)}
@@ -1261,7 +1261,7 @@ export function App() {
       />
 
       {/* REAL INTERACTIVE CUBA MAP */}
-      <div className="relative h-[360px] sm:h-[420px] lg:fixed lg:inset-0 lg:h-full w-full z-0">
+      <div className="relative h-[390px] sm:h-[440px] lg:fixed lg:inset-0 lg:h-screen w-full z-0">
         <HavanaMap
           selectedProvince={selectedProvince}
           origin={origin}
@@ -1285,101 +1285,103 @@ export function App() {
           isSharingMyGps={isSharingMyGps}
           onToggleShareMyGps={toggleShareMyGps}
         />
-        <div className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#09090B] to-transparent z-[400]" />
+        <div className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#131110] to-transparent z-[400]" />
       </div>
 
-      {/* FLOATING TOP HEADER */}
+      {/* FLOATING CUBAN CULTURAL TOP HEADER */}
       <header className="fixed lg:absolute top-3 inset-x-3 lg:top-4 lg:inset-x-6 z-[600] pointer-events-none flex flex-wrap items-center justify-between gap-2">
-        {/* Brand + Province Selector */}
-        <div className="pointer-events-auto flex items-center gap-2 bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-full pl-2 pr-3 py-1.5 shadow-2xl">
-          <div className="w-7 h-7 rounded-full bg-white text-zinc-950 flex items-center justify-center font-black text-xs tracking-tighter">
-            LB
+        {/* Cuban Brand Badge + Province Selector */}
+        <div className="pointer-events-auto flex items-center gap-2 bg-[#171412]/94 backdrop-blur-xl border border-amber-400/25 rounded-full pl-2 pr-3.5 py-1.5 shadow-2xl">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-stone-950 flex items-center justify-center font-black text-sm shadow">
+            🇨🇺
           </div>
-          <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">
-            La Botera
-          </span>
+          <div className="hidden sm:block leading-tight">
+            <span className="font-extrabold text-sm tracking-tight text-[#FAF7F2] block">
+              La Botera
+            </span>
+          </div>
 
-          <div className="flex items-center gap-1 pl-1.5 sm:border-l border-white/10">
-            <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-1 pl-2 sm:border-l border-white/12">
+            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <select
               value={selectedProvince.id}
               onChange={(e) => {
                 const found = CUBA_PROVINCES.find((p) => p.id === e.target.value);
                 if (found) handleSelectProvince(found);
               }}
-              className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer pr-1"
+              className="bg-transparent text-xs font-bold text-[#FAF7F2] focus:outline-none cursor-pointer pr-1"
             >
               {CUBA_PROVINCES.map((prov) => (
-                <option key={prov.id} value={prov.id} className="bg-zinc-950 text-white">
+                <option key={prov.id} value={prov.id} className="bg-[#171412] text-white">
                   {prov.shortLabel}
                 </option>
               ))}
             </select>
           </div>
 
-          <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] text-zinc-400 pl-2 border-l border-white/10">
+          <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] text-amber-200/80 pl-2 border-l border-white/12 font-medium">
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
+              className={`w-2 h-2 rounded-full ${
                 realtimeConnected ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            {onlineDriversCount} activos
+            {onlineDriversCount} boteros en línea
           </span>
         </div>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden md:flex pointer-events-auto items-center gap-1 bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-full p-1 shadow-2xl">
+        {/* Desktop Cultural Navigation */}
+        <nav className="hidden md:flex pointer-events-auto items-center gap-1 bg-[#171412]/94 backdrop-blur-xl border border-amber-400/20 rounded-full p-1 shadow-2xl">
           <button
             type="button"
             onClick={() => {
               setActiveTab('passenger_direct');
               setSelectedRouteId(null);
             }}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'passenger_direct'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-amber-400 text-stone-950 shadow-sm'
+                : 'text-stone-300 hover:text-white'
             }`}
           >
             <Navigation className="w-3.5 h-3.5" />
-            Viajar / Enviar
+            Pedir Máquina
             {activeRide &&
               activeRide.status !== 'completed' &&
               activeRide.status !== 'cancelled' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
               )}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('almendron_routes')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'almendron_routes'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-amber-400 text-stone-950 shadow-sm'
+                : 'text-stone-300 hover:text-white'
             }`}
           >
             <RouteIcon className="w-3.5 h-3.5" />
-            Colectivos
+            Piqueras y Rutas
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('driver_board')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'driver_board'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-amber-400 text-stone-950 shadow-sm'
+                : 'text-stone-300 hover:text-white'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
-            Conductor
+            Soy Chofer
             {openRidesForBoteros.length > 0 && (
               <span
-                className={`px-1.5 rounded-full text-[10px] font-bold ${
+                className={`px-1.5 rounded-full text-[10px] font-extrabold ${
                   activeTab === 'driver_board'
-                    ? 'bg-zinc-950 text-white'
-                    : 'bg-zinc-800 text-zinc-200'
+                    ? 'bg-stone-950 text-amber-300'
+                    : 'bg-amber-400/20 text-amber-300'
                 }`}
               >
                 {openRidesForBoteros.length}
@@ -1390,20 +1392,20 @@ export function App() {
           <button
             type="button"
             onClick={() => setActiveTab('history')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'history'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-amber-400 text-stone-950 shadow-sm'
+                : 'text-stone-300 hover:text-white'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            Actividad
+            Mis Viajes
           </button>
         </nav>
 
         {/* Right Controls: Low-Data Cubacel Mode + PWA Install + Auth/Verify */}
         <div className="pointer-events-auto flex items-center gap-1.5">
-          <span className="hidden 2xl:inline-flex bg-zinc-950/90 backdrop-blur-xl border border-white/12 rounded-full px-3 py-1.5 text-xs text-zinc-400">
+          <span className="hidden 2xl:inline-flex bg-[#171412]/94 backdrop-blur-xl border border-amber-400/20 rounded-full px-3 py-1.5 text-xs font-semibold text-amber-200">
             1 USD = {liveRates.USD} CUP
           </span>
 
@@ -1411,14 +1413,14 @@ export function App() {
           <button
             type="button"
             onClick={handleToggleLowDataMode}
-            title="Modo Ahorro de Datos Cubacel (Mapa vectorial sin descarga de tiles)"
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold border backdrop-blur-xl transition cursor-pointer ${
+            title="Modo Ahorro de Datos Cubacel"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold border backdrop-blur-xl transition cursor-pointer ${
               lowDataMode
-                ? 'bg-amber-400 text-zinc-950 border-amber-300 font-bold'
-                : 'bg-zinc-950/90 text-zinc-300 border-white/12 hover:text-white'
+                ? 'bg-amber-400 text-stone-950 border-amber-300'
+                : 'bg-[#171412]/94 text-stone-200 border-white/15 hover:text-white'
             }`}
           >
-            <WifiOff className="w-3.5 h-3.5" />
+            <WifiOff className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden sm:inline">{lowDataMode ? 'Ahorro ON' : 'Datos'}</span>
           </button>
 
@@ -1426,38 +1428,42 @@ export function App() {
           <button
             type="button"
             onClick={handleInstallPwa}
-            title="Instalar App La Botera en tu teléfono"
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-semibold bg-zinc-950/90 hover:bg-zinc-900 text-zinc-200 border border-white/12 backdrop-blur-xl transition cursor-pointer"
+            title="Instalar App La Botera en tu móvil"
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold bg-[#171412]/94 hover:bg-stone-900 text-stone-100 border border-white/15 backdrop-blur-xl transition cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden lg:inline">App</span>
+            <Download className="w-3.5 h-3.5 text-teal-400" />
+            <span className="hidden lg:inline">Instalar</span>
           </button>
 
           {/* Auth / Participate */}
           <button
             type="button"
             onClick={() => setShowRegisterModal(true)}
-            className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs px-3.5 py-2 rounded-full shadow-2xl transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs px-3.5 py-2 rounded-full shadow-2xl transition cursor-pointer"
           >
             {authEmail ? (
               <>
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Perfil</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-stone-950" />
+                <span>Mi Cuenta</span>
               </>
             ) : (
               <>
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>Cuenta</span>
+                <span>Entrar</span>
               </>
             )}
           </button>
         </div>
       </header>
 
-      {/* FLOATING LEFT PANEL / MOBILE SHEET */}
-      <main className="relative z-[500] -mt-5 lg:mt-0 lg:absolute lg:top-20 lg:left-6 lg:bottom-6 lg:w-[435px] xl:w-[455px] flex flex-col">
-        <div className="flex-1 bg-[#09090B] lg:bg-zinc-950/92 lg:backdrop-blur-2xl rounded-t-3xl lg:rounded-3xl border-t lg:border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.8)] p-5 pb-24 md:pb-6 overflow-y-auto">
-          <div className="lg:hidden w-10 h-1 rounded-full bg-zinc-800 mx-auto mb-4" />
+      {/* FLOATING LEFT PANEL / MOBILE SHEET WITH CUBAN ACCENT STRIPE */}
+      <main className="relative z-[500] -mt-5 lg:mt-0 lg:absolute lg:top-20 lg:left-6 lg:bottom-6 lg:w-[440px] xl:w-[460px] flex flex-col">
+        <div className="flex-1 bg-[#171412] lg:bg-[#171412]/95 lg:backdrop-blur-2xl rounded-t-3xl lg:rounded-3xl border-t lg:border border-amber-400/20 shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
+          {/* Subtle Cuban Cultural Top Accent Bar */}
+          <div className="h-1.5 w-full cuba-accent-bar shrink-0" />
+
+          <div className="flex-1 p-5 pb-24 md:pb-6 overflow-y-auto">
+            <div className="lg:hidden w-10 h-1 rounded-full bg-stone-700 mx-auto mb-4" />
 
           {activeTab === 'passenger_direct' && (
             <>
@@ -1638,10 +1644,10 @@ export function App() {
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="text-sm font-bold text-white">
+                      <div className="text-sm font-bold text-amber-300">
                         {formatCubanPrice(r.final_price ?? r.offered_price, r.currency)}
                       </div>
-                      <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                      <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">
                         {r.status}
                       </span>
                     </div>
@@ -1650,64 +1656,65 @@ export function App() {
               </div>
             </div>
           )}
+          </div>
         </div>
       </main>
 
       {/* MOBILE BOTTOM NAVIGATION */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-[600] bg-zinc-950/95 backdrop-blur-xl border-t border-white/10 px-2 py-2 grid grid-cols-4 gap-1">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-[600] bg-[#171412]/96 backdrop-blur-xl border-t border-amber-400/20 px-2 py-2 grid grid-cols-4 gap-1">
         <button
           type="button"
           onClick={() => {
             setActiveTab('passenger_direct');
             setSelectedRouteId(null);
           }}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
-            activeTab === 'passenger_direct' ? 'text-white' : 'text-zinc-500'
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+            activeTab === 'passenger_direct' ? 'text-amber-400' : 'text-stone-400'
           }`}
         >
           <Navigation className="w-4 h-4 mb-0.5" />
-          Viajar
+          Pedir
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('almendron_routes')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
-            activeTab === 'almendron_routes' ? 'text-white' : 'text-zinc-500'
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+            activeTab === 'almendron_routes' ? 'text-amber-400' : 'text-stone-400'
           }`}
         >
           <RouteIcon className="w-4 h-4 mb-0.5" />
-          Colectivos
+          Piqueras
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('driver_board')}
-          className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
-            activeTab === 'driver_board' ? 'text-white' : 'text-zinc-500'
+          className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+            activeTab === 'driver_board' ? 'text-amber-400' : 'text-stone-400'
           }`}
         >
           <Compass className="w-4 h-4 mb-0.5" />
-          Conductor
+          Soy Chofer
           {openRidesForBoteros.length > 0 && (
-            <span className="absolute top-1 right-5 w-2 h-2 rounded-full bg-emerald-400" />
+            <span className="absolute top-1 right-5 w-2 h-2 rounded-full bg-amber-400" />
           )}
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('history')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
-            activeTab === 'history' ? 'text-white' : 'text-zinc-500'
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+            activeTab === 'history' ? 'text-amber-400' : 'text-stone-400'
           }`}
         >
           <Clock className="w-4 h-4 mb-0.5" />
-          Actividad
+          Mis Viajes
         </button>
       </nav>
 
       {toast && (
-        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-[700] bg-white text-zinc-950 px-4 py-2.5 rounded-full shadow-2xl text-xs font-semibold tracking-tight">
+        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-[700] bg-amber-400 text-stone-950 px-4 py-2.5 rounded-full shadow-2xl text-xs font-extrabold tracking-tight">
           {toast}
         </div>
       )}
