@@ -26,8 +26,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Cache map tiles ONLY when valid image response (status 200)
+  // Cache vector/raster map tiles ONLY when valid response (status 200)
   if (
+    url.hostname.includes('tiles.openfreemap.org') ||
     url.hostname.includes('basemaps.cartocdn.com') ||
     url.hostname.includes('tile.openstreetmap.org')
   ) {
